@@ -104,9 +104,22 @@ class Run(Base, TimestampMixin):
 
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Set when a run is put in the archive, and cleared when it is taken back out.
+    # Archiving exists because deleting is the wrong default: the money for a run has
+    # already been spent, and the findings are the thing it was spent on. A run leaves
+    # the list the moment it stops being useful and leaves the database only when
+    # somebody says so a second time, from the archive.
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+
     company_runs: Mapped[list["CompanyRun"]] = relationship(
         back_populates="run", cascade="all, delete-orphan"
     )
+
+    @property
+    def archived(self) -> bool:
+        return self.archived_at is not None
 
 
 class CompanyRun(Base, TimestampMixin):
@@ -146,6 +159,11 @@ class CompanyRun(Base, TimestampMixin):
     )
     qualification: Mapped["Qualification | None"] = relationship(
         back_populates="company_run", cascade="all, delete-orphan", uselist=False
+    )
+    verifications: Mapped[list["Verification"]] = relationship(
+        back_populates="company_run",
+        cascade="all, delete-orphan",
+        order_by="Verification.id",
     )
 
     __table_args__ = (
@@ -281,6 +299,12 @@ class Evidence(Base, TimestampMixin):
     # property of the source instead of an opinion about it. Null on rows recorded
     # before tiers existed.
     source_tier: Mapped[int | None] = mapped_column(Integer)
+    # "opened", "same_host" or "unread": whether this session read the page behind the
+    # citation. Separate from the tier, because how authoritative a page is and whether
+    # anyone looked at it are independent, and only the pair is interpretable. Null on
+    # rows recorded before the distinction existed -- not the same as "unread", which
+    # is a finding about the run.
+    read_state: Mapped[str | None] = mapped_column(String(16))
     page_title: Mapped[str | None] = mapped_column(Text)
     quote: Mapped[str | None] = mapped_column(Text)
     screenshot_path: Mapped[str | None] = mapped_column(Text)
@@ -363,3 +387,42 @@ class Review(Base, TimestampMixin):
             name="ck_reviews_verdict",
         ),
     )
+
+
+class Verification(Base, TimestampMixin):
+    """The result of reopening a company's cited pages and re-reading the quotes.
+
+    Kept because a check nobody can see is not an audit. ``scout verify`` costs
+    nothing and uses no model, so it can be re-run whenever the question is asked --
+    but the answer has to survive the command exiting, or the dashboard can only ever
+    say "run it yourself and trust what it tells you".
+
+    One row per check, not one per company run: a source that was reachable in June
+    and gone in December is the finding, and overwriting the June row would hide it.
+    """
+
+    __tablename__ = "verifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_run_id: Mapped[int] = mapped_column(
+        ForeignKey("company_runs.id"), index=True, nullable=False
+    )
+
+    # Quotes found on the page they were taken from, word for word.
+    verbatim: Mapped[int] = mapped_column(Integer, default=0)
+    # Found, but reworded enough that the match is partial.
+    paraphrase: Mapped[int] = mapped_column(Integer, default=0)
+    # The page loaded and the quote was not on it. The number that matters.
+    not_found: Mapped[int] = mapped_column(Integer, default=0)
+    # A citation with no quote to check.
+    no_quote: Mapped[int] = mapped_column(Integer, default=0)
+    # The page would not load now, so it is evidence of nothing either way.
+    unreachable: Mapped[int] = mapped_column(Integer, default=0)
+
+    # verbatim + paraphrase over everything checkable, or null when nothing was.
+    accuracy: Mapped[float | None] = mapped_column(Float)
+    duration_s: Mapped[float | None] = mapped_column(Float)
+    # Per-check detail, so the dashboard can list the failures without re-running.
+    checks: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+
+    company_run: Mapped["CompanyRun"] = relationship(back_populates="verifications")

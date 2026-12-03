@@ -19,7 +19,13 @@ _CJK = re.compile(
 )
 _DIGIT_RUN = re.compile(r"\d+")
 
-from scout.agent.sources import TIER_COMPANY, TIER_REGISTRY, host_of, source_tier
+from scout.agent.sources import (
+    READ_OPENED,
+    TIER_COMPANY,
+    TIER_REGISTRY,
+    host_of,
+    source_tier,
+)
 
 _WS = re.compile(r"\s+")
 _PUNCT = re.compile(r"[^\w\s]")
@@ -138,6 +144,15 @@ class Claim:
     tiers: set[int] = dc_field(default_factory=set)
     finding_ids: list[int] = dc_field(default_factory=list)
     branches: set[str] = dc_field(default_factory=set)
+    # Hosts whose page was actually opened, as against cited from a search result.
+    # A subset of ``hosts``; null read states from before the column existed are
+    # treated as read, because a run that predates the check is not evidence of
+    # having failed it.
+    read_hosts: set[str] = dc_field(default_factory=set)
+    # The pages themselves, in the order they were recorded. Hosts answer "how many
+    # independent sources"; these answer "show me", which is the question anyone
+    # reading a dossier actually asks, and the one a hostname cannot be linked to.
+    urls: list[str] = dc_field(default_factory=list)
 
     @property
     def source_count(self) -> int:
@@ -149,13 +164,22 @@ class Claim:
         return len(self.hosts)
 
     @property
+    def unread_only(self) -> bool:
+        """Whether nothing behind this claim was actually opened."""
+        return bool(self.hosts) and not self.read_hosts
+
+    @property
     def corroborated(self) -> bool:
-        """Two independent hosts, at least one of them primary.
+        """Two independent hosts that were read, at least one of them primary.
 
         The tier condition stops two aggregators -- which commonly copy the same
-        original -- from corroborating each other.
+        original -- from corroborating each other. The read condition stops a page
+        nobody opened from corroborating one that was: two search snippets about the
+        same company agree by construction, and calling that corroboration is how a
+        claim with nothing behind it ends up labelled as the best-evidenced row in
+        the dossier.
         """
-        return self.source_count >= 2 and bool(
+        return len(self.read_hosts) >= 2 and bool(
             self.tiers & {TIER_REGISTRY, TIER_COMPANY}
         )
 
@@ -213,7 +237,7 @@ def merge_findings(rows: list[dict], company_domain: str | None = None) -> Merge
     """Group findings into claims and find the disagreements.
 
     Each row needs ``field``, ``value``, ``kind`` and ``source_url``;
-    ``finding_id`` and ``branch`` are carried through when present. A field may hold
+    ``finding_id``, ``branch`` and ``read_state`` are carried through when present. A field may hold
     several genuine values at once -- a company has many products -- so agreeing values
     merge and differing ones become separate claims, which only count as a conflict
     when the field is one that can hold a single value.
@@ -233,6 +257,10 @@ def merge_findings(rows: list[dict], company_domain: str | None = None) -> Merge
 
         if row.get("source_url"):
             target.hosts.add(host_of(row["source_url"]))
+            if row["source_url"] not in target.urls:
+                target.urls.append(row["source_url"])
+            if row.get("read_state", READ_OPENED) in (READ_OPENED, None):
+                target.read_hosts.add(host_of(row["source_url"]))
         # Re-derived from the URL rather than read from the row. The host lists
         # grow as real runs meet real sources -- NHS England sat in the tier-3
         # default until a run showed it confirming a trust's legal name -- and a

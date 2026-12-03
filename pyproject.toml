@@ -1,6 +1,6 @@
 [project]
 name = "scout"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local research agent that turns a list of company domains into evidence-backed profiles"
 readme = "README.md"
 license = { text = "MIT" }
@@ -27,6 +27,10 @@ dependencies = [
     "python-dotenv>=1.0",
     "fastapi>=0.165.0",
     "uvicorn[standard]>=0.54.0",
+    # Excel export. A client-facing tool is asked for a spreadsheet, not a CSV, and
+    # the difference is not cosmetic: the sheets carry the evidence and the people
+    # alongside the profile, which a single flat file cannot.
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]

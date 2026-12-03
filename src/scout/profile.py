@@ -96,6 +96,18 @@ COLUMNS: tuple[Column, ...] = (
         patterns=(r"phone", r"telephone"),
     ),
     Column(
+        "social_profiles",
+        "Profiles the company publishes for itself: LinkedIn, Facebook, Instagram, "
+        "X, YouTube. One URL per entry.",
+        multi=True,
+        aliases=(
+            "social", "social_media", "linkedin", "linkedin_url", "facebook",
+            "instagram", "twitter", "x_profile", "youtube", "profiles",
+            "social_links",
+        ),
+        patterns=(r"social", r"linked\s?in", r"facebook", r"instagram", r"twitter"),
+    ),
+    Column(
         "industry",
         "Primary industry or sector.",
         aliases=("sector", "vertical", "industry_classification", "sic", "industry_classification_code"),
@@ -237,8 +249,16 @@ class Cell:
     values: list[str] = dc_field(default_factory=list)
     kind: str | None = None
     sources: list[str] = dc_field(default_factory=list)
+    # Full URLs for the same evidence, so a source can be opened rather than only
+    # named. ``sources`` stays a list of hosts: it is what the counting is done on.
+    source_urls: list[str] = dc_field(default_factory=list)
     tier: int | None = None
     corroborated: bool = False
+    # True when no page behind the chosen value was opened in the run -- the value
+    # came from a search result or the model's own memory. Carried on the cell
+    # because the tier beside it says the opposite: an unopened register citation
+    # reads as the soundest row on the page until this says otherwise.
+    unread: bool = False
     alternates: list[str] = dc_field(default_factory=list)
     recorded_as: list[str] = dc_field(default_factory=list)
 
@@ -334,16 +354,20 @@ def build_profile(rows: list[dict], company_domain: str | None = None) -> Profil
                         seen.add(text.lower())
                         cell.values.append(text)
                         cell.sources.extend(sorted(claim.hosts))
+                        cell.source_urls.extend(claim.urls)
                 best = claims[0]
             else:
                 best = claims[0]
                 cell.value = _clean(best.value)
                 cell.alternates = [_clean(c.value) for c in claims[1:]]
                 cell.sources = sorted(best.hosts)
+                cell.source_urls = list(best.urls)
             cell.kind = best.kind
             cell.tier = best.best_tier
             cell.corroborated = best.corroborated
+            cell.unread = best.unread_only
             cell.sources = sorted(set(cell.sources))
+            cell.source_urls = list(dict.fromkeys(cell.source_urls))
         cells[name] = cell
 
     _derive(cells)
@@ -363,8 +387,10 @@ def _derive(cells: dict[str, Cell]) -> None:
         legal.value = trading.value
         legal.kind = trading.kind
         legal.sources = list(trading.sources)
+        legal.source_urls = list(trading.source_urls)
         legal.tier = trading.tier
         legal.corroborated = trading.corroborated
+        legal.unread = trading.unread
         legal.recorded_as = [*trading.recorded_as, "derived from the register entry"]
 
 

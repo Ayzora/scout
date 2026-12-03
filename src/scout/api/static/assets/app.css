@@ -22,9 +22,13 @@
   --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 
-  --gutter: 3rem;
+  --gutter: 3.5rem;
   --content: 72rem;
   --measure: 40rem;
+  /* One scale for vertical rhythm, so a section, a table row and a form field are
+     spaced by the same hand rather than by whatever each needed on the day. */
+  --space-row: 0.6rem;
+  --space-cell: 0.95rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -68,6 +72,10 @@ a:hover { color: var(--accent); }
   /* Grows to centre the column on a wide screen, never below the gutter. */
   padding-inline: max(var(--gutter), calc((100% - var(--content)) / 2));
 }
+/* The path on its own meant nothing to anyone who had not built this. */
+.colophon-label { color: var(--ink-soft); }
+#colophon-db { color: var(--ink); }
+
 
 .masthead {
   display: flex;
@@ -115,9 +123,24 @@ a:hover { color: var(--accent); }
 
 /* ------------------------------------------------------------------- view */
 
-.view { padding-block: 2.4rem 4.5rem; }
+.view { padding-block: 1.9rem 4.5rem; }
 
-.page-head { margin-bottom: 1.8rem; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+.page-head h1 { flex: 1 1 auto; }
+.page-head-aside {
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.page-head-aside:hover { color: var(--accent); }
 .page-head h1 {
   font: 400 1.9rem/1.2 var(--serif);
   margin: 0 0 0.3rem;
@@ -148,8 +171,8 @@ h2.section {
   letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--ink-faint);
-  margin: 2.4rem 0 0.8rem;
-  padding-bottom: 0.45rem;
+  margin: 3rem 0 1.1rem;
+  padding-bottom: 0.55rem;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -163,24 +186,81 @@ thead th {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-faint);
-  padding: 0 0.9rem 0.5rem 0;
+  padding: 0 var(--space-cell) 0.7rem 0;
   border-bottom: 1px solid var(--rule-firm);
   white-space: nowrap;
 }
 tbody td {
-  padding: 0.6rem 0.9rem 0.6rem 0;
+  padding: var(--space-row) var(--space-cell) var(--space-row) 0;
   border-bottom: 1px solid var(--rule);
-  vertical-align: baseline;
+  /* Centred, not baseline-aligned. These rows mix a two-line cell -- a name over
+     its domain, a label over its run number -- with single words like "done" and a
+     date. On a baseline the short cells pin to the first line and leave a quarter of
+     the row empty beneath them, which at any size reads as a row that has lost its
+     bottom half. Measured on the runs table: 74px rows, 17px of text, 27px of void. */
+  vertical-align: middle;
 }
+tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--paper-sunk); }
-td.num, th.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-td.right, th.right { text-align: right; padding-right: 0; }
+/* A short column is as wide as what is in it, and no wider.
+
+   `table { width: 100% }` with automatic layout shares the surplus width among all
+   the columns in proportion, so a column holding "3" was given 145px and the status
+   ended up 189px away from the cost it belongs beside -- a row of figures scattered
+   across the screen with nothing to tie it together. Width 1% is the standard way to
+   say "shrink to your contents": it cannot be satisfied, so the column takes its
+   minimum and the surplus goes to the one column that has not asked for a width,
+   which is the name or the objectives -- the only cell that can use the room. */
+td.num, th.num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  width: 1%;
+  /* Left, under the first letter of the heading it belongs to. Right-aligning the
+     figures lined them up with each other but not with their own headings, so
+     "COMPANIES" began a hundred pixels before the "1/1" underneath it and the head
+     of the table no longer sat over its body. A column heading and its column read
+     as one thing or they read as a mistake. */
+  text-align: left;
+}
+/* The status column is the last one, so its padding is what sets the table's right
+   edge against the page.
+
+   Centred rather than left-aligned, because this is the one column whose values are
+   words of different lengths -- done, failed, running -- rather than figures. On a
+   left edge they would stick out to different depths under a heading wider than most
+   of them; on a centre line the word and its heading stay one object whichever word
+   it is. */
+td.right, th.right {
+  text-align: center;
+  padding-right: 0;
+  white-space: nowrap;
+  width: 1%;
+}
 .row-link { cursor: pointer; }
 .row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 a:focus-visible, button:focus-visible, .tabs button:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
 .row-link td:first-child { font-weight: 500; }
+
+/* The objectives cell is the only free prose in a table of numbers, and it is what
+   makes a row tall: in a narrow window a 96-character sentence wraps to six lines and
+   drags everything beside it -- cost, date, status -- down with it, leaving each of
+   those sitting alone at the top of a 150px cell. Two lines here; the run page prints
+   the sentence in full. */
+.col-objectives { max-width: 24rem; }
+/* The clamp goes on an inner element, never on the cell. `display: -webkit-box` on a
+   <td> takes it out of table layout, and its bottom border then draws at its own
+   height instead of the row's -- which shows up as a row rule broken into segments. */
+.cell-objectives { vertical-align: top; }
+.cell-objectives .clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 
 /* -------------------------------------------------------------- the profile */
 
@@ -189,10 +269,18 @@ a:focus-visible, button:focus-visible, .tabs button:focus-visible {
   display: grid;
   grid-template-columns: 11.5rem minmax(0, 1fr) 10.5rem;
   gap: 1.4rem;
-  align-items: baseline;
-  padding: 0.62rem 0;
+  /* Centred for the common row, which is one value and the host it came from, so
+     the field name and the flag sit against the middle of the pair rather than
+     against the top of it with the source line hanging below them. */
+  align-items: center;
+  padding: 0.68rem 0;
   border-bottom: 1px solid var(--rule);
 }
+/* A row holding a list is the exception: against fifteen bullets, a centred label
+   is nowhere near the thing it names. */
+.profile-row.tall { align-items: start; }
+.profile-row.tall .profile-field,
+.profile-row.tall .profile-aside { padding-top: 0.1rem; }
 .profile-row:hover { background: var(--paper-sunk); }
 .profile-field {
   font: 0.73rem/1.5 var(--mono);
@@ -214,7 +302,7 @@ a:focus-visible, button:focus-visible, .tabs button:focus-visible {
 .mark-corroborated { color: var(--accent); }
 .mark-corroborated::before { content: "◆ "; }
 
-.sources { margin-top: 0.25rem; font: 0.72rem/1.5 var(--mono); color: var(--ink-faint); }
+.sources { margin-top: 0.3rem; font: 0.72rem/1.5 var(--mono); color: var(--ink-faint); }
 .sources a { border-bottom: 1px dotted var(--rule-firm); }
 
 /* ------------------------------------------------------------------ pieces */
@@ -293,14 +381,14 @@ a:focus-visible, button:focus-visible, .tabs button:focus-visible {
 .criteria { display: flex; gap: 2.5rem; margin-top: 0.9rem; flex-wrap: wrap; }
 .criteria ul { margin: 0.3rem 0 0; padding-left: 1rem; font-size: 0.85rem; }
 
-.status { font: 0.72rem/1 var(--mono); letter-spacing: 0.04em; }
+.status { font: 0.72rem/1.5 var(--mono); letter-spacing: 0.04em; }
 .status-done { color: var(--ok); }
 .status-failed { color: var(--alert); }
 .status-running { color: var(--flag); }
 .status-pending { color: var(--ink-faint); }
 
 .tag {
-  font: 0.68rem/1 var(--mono);
+  font: 0.68rem/1.5 var(--mono);
   letter-spacing: 0.04em;
   color: var(--ink-faint);
   text-transform: lowercase;
@@ -311,7 +399,7 @@ a:focus-visible, button:focus-visible, .tabs button:focus-visible {
 .trace { border-top: 1px solid var(--rule); }
 .trace-step {
   display: grid;
-  grid-template-columns: 2.2rem 9rem 1fr 4.5rem;
+  grid-template-columns: 2.2rem 1fr 4.5rem;
   gap: 0.9rem;
   padding: 0.55rem 0;
   border-bottom: 1px solid var(--rule);
@@ -320,10 +408,168 @@ a:focus-visible, button:focus-visible, .tabs button:focus-visible {
 }
 .trace-step:hover { background: var(--paper-sunk); }
 .trace-seq { font: 0.72rem/1.5 var(--mono); color: var(--ink-faint); text-align: right; }
-.trace-tool { font: 0.78rem/1.5 var(--mono); }
 .trace-detail { color: var(--ink-soft); overflow-wrap: anywhere; }
-.trace-detail .escalated { color: var(--flag); }
+/* The sentence is the step. The URL and the measured reason sit under it in smaller
+   type, because they are what you read when you doubt the sentence. */
+.trace-said { color: var(--ink); }
+.trace-url { font: 0.72rem/1.5 var(--mono); display: inline-block; margin-top: 0.15rem; }
+.trace-detail .escalated { color: var(--flag); font-size: 0.78rem; }
 .trace-ms { font: 0.72rem/1.5 var(--mono); color: var(--ink-faint); text-align: right; }
+
+/* One kind is marked, and it is the one the operator can see happening on their own
+   screen. Marking all eleven would be decoration and would bury this one. */
+.trace-step[data-kind="browser"] .trace-said { color: var(--flag); }
+.trace-step[data-kind="problem"] .trace-said { color: var(--alert); }
+
+/* ------------------------------------------------------------- what it is doing */
+
+.activity {
+  display: flex;
+  gap: 0.7rem;
+  align-items: baseline;
+  margin: 1.2rem 0 0.4rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--paper-sunk);
+  border-left: 2px solid var(--accent);
+}
+.activity-pulse {
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.4s ease-in-out infinite;
+  transform: translateY(-0.15rem);
+}
+.activity-line { font: 1rem/1.5 var(--serif); color: var(--ink); }
+.activity-where {
+  font: 0.72rem/1.5 var(--mono);
+  color: var(--ink-faint);
+  text-transform: lowercase;
+  margin-top: 0.15rem;
+}
+/* A window has just opened on their desk. This is the one moment the interface
+   raises its voice, so that the window is attributable on sight. */
+.activity[data-kind="browser"] { border-left-color: var(--flag); }
+.activity[data-kind="browser"] .activity-pulse { background: var(--flag); }
+.activity[data-kind="browser"] .activity-line { color: var(--flag); }
+.activity[data-kind="problem"] { border-left-color: var(--alert); }
+.activity[data-kind="problem"] .activity-pulse { background: var(--alert); }
+
+.row-activity {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  margin-top: 0.3rem;
+  max-width: 34rem;
+}
+.row-activity[data-kind="browser"] { color: var(--flag); }
+
+/* A model name is long and breaks mid-word in a narrow column, which turns a one-line
+   tag into two and the row into something taller than its content. */
+.row-link .tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------------------------------------------------------------- the form */
+
+/* The ideal customer is the one field that asks for a format rather than a sentence,
+   and the people this is for did not ask to learn one. The instructions fold away and
+   the example is one click. */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  min-height: 0;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.hint details { margin: 0.7rem 0; }
+.hint summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.hint pre {
+  font: 0.78rem/1.6 var(--mono);
+  background: var(--paper-sunk);
+  padding: 0.6rem 0.8rem;
+  margin: 0.45rem 0;
+  overflow-x: auto;
+}
+.hint code { font: 0.8em/1 var(--mono); }
+
+.browser-note { max-width: var(--measure); }
+
+/* ------------------------------------------------------- source confidence */
+
+/* The site has one accent and one amber, and the amber already means "worth
+   reading before you trust it". A contact from a trade directory is exactly that:
+   kept, because a flagged number beats a blank, and flagged, because it is not the
+   same claim as a statutory filing. */
+.flag {
+  font: 0.66rem/1 var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+  display: inline-block;
+}
+.flag-sound { color: var(--ink-faint); }
+.flag-ok { color: var(--ok); }
+.flag-check { color: var(--flag); }
+
+.contact-line { font: 0.84rem/1.6 var(--mono); }
+.contact-line a { color: var(--accent); }
+/* Still listed, still sourced, just not the row you act on. */
+.person-unreachable td:first-child { color: var(--ink-soft); }
+
+/* --------------------------------------------------------- picking runs */
+
+.col-pick { width: 1.6rem; padding-right: 0.8rem !important; }
+.selectable tbody tr.picked { background: var(--paper-sunk); }
+.col-pick input {
+  width: 0.95rem;
+  height: 0.95rem;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* The bar appears only once something is picked. A standing "delete" next to a list
+   of work that cost money to produce is an invitation to a bad afternoon. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.4rem;
+  padding: 0.9rem 1.1rem;
+  background: var(--paper-sunk);
+  border-left: 2px solid var(--accent);
+}
+.actions-count {
+  font: 0.78rem/1 var(--mono);
+  color: var(--ink-soft);
+  margin-right: auto;
+}
+/* The question wears the colour of the answer it is asking about. */
+.actions-confirm { border-left-color: var(--alert); }
+.actions-confirm .actions-count { color: var(--ink); max-width: 38rem; }
+.actions #actions-error { flex-basis: 100%; }
+.actions #actions-error .notice { margin: 0.4rem 0 0; }
+/* Outlined, not filled. The base button is solid ink, which reads as "this is the
+   thing to press" -- the wrong thing for the one action here that cannot be undone.
+   It fills in only under the pointer, by which point you have aimed at it. */
+button.danger {
+  background: none;
+  color: var(--alert);
+  border-color: var(--alert);
+}
+button.danger:hover {
+  background: var(--alert);
+  border-color: var(--alert);
+  color: var(--paper);
+}
+.browser-note strong { color: var(--ink); font-weight: 600; }
 
 /* ---------------------------------------------------------------- branches */
 
@@ -339,19 +585,24 @@ a:focus-visible, button:focus-visible, .tabs button:focus-visible {
 /* -------------------------------------------------------------------- form */
 
 .form { max-width: 38rem; }
-.field { margin-bottom: 1.4rem; }
+.field { margin-bottom: 2.2rem; }
 .field label {
   display: block;
   font-size: 0.72rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-faint);
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.5rem;
 }
-.field .hint { font-size: 0.8rem; color: var(--ink-faint); margin-top: 0.35rem; line-height: 1.5; }
-textarea, input[type=text], select {
+.field .hint {
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+  margin-top: 0.55rem;
+  line-height: 1.6;
+}
+textarea, input[type=text], input[type=password], select {
   width: 100%;
-  padding: 0.55rem 0.65rem;
+  padding: 0.7rem 0.8rem;
   background: var(--paper-sunk);
   border: 1px solid var(--rule-firm);
   color: var(--ink);
@@ -392,9 +643,9 @@ button.quiet:hover { color: var(--accent); border-color: var(--accent); backgrou
 .note {
   color: var(--ink-soft);
   font-size: 0.86rem;
-  line-height: 1.6;
+  line-height: 1.65;
   max-width: 46rem;
-  margin: 1.1rem 0 0.9rem;
+  margin: 1.2rem 0 1.4rem;
 }
 
 .empty {
@@ -415,11 +666,11 @@ button.quiet:hover { color: var(--accent); border-color: var(--accent); backgrou
 
 .colophon {
   display: flex;
-  gap: 1.5rem;
+  gap: 0.6rem 1.5rem;
   /* A database path has no spaces in it and will happily push the page sideways. */
   overflow-wrap: anywhere;
   min-width: 0;
-  padding-block: 1rem 2rem;
+  padding-block: 1.6rem 2.6rem;
   border-top: 1px solid var(--rule);
   font: 0.72rem/1.5 var(--mono);
   color: var(--ink-faint);
@@ -431,8 +682,211 @@ button.quiet:hover { color: var(--accent); border-color: var(--accent); backgrou
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .live { animation: none; }
+  .live, .activity-pulse { animation: none; }
   * { transition: none !important; }
+}
+
+
+/* ------------------------------------------------- a citation nobody opened */
+
+/* The one flag that is not a shade of "how good is this source". It is louder than
+   the amber flags on purpose: an unopened register citation presents as the soundest
+   row on the page, so the only honest treatment is one that outranks the tier beside
+   it. Filled rather than outlined, because every other flag is outlined and this one
+   has to stop the eye. */
+.flag-unread {
+  color: var(--paper);
+  background: var(--alert);
+  border-color: var(--alert);
+}
+.cite { margin-bottom: 0.35rem; }
+.cite:last-child { margin-bottom: 0; }
+.cite-unread a { color: var(--alert); text-decoration: underline dotted; }
+
+/* ------------------------------------------------------------- the audit */
+
+/* The number first, then what it means, then the button. A score with no reading of
+   it is a statistic; this is meant to be the sentence someone repeats afterwards. */
+.audit {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 1.5rem;
+  padding: 1.25rem 1.4rem;
+  margin: 0.4rem 0 1.6rem;
+  background: var(--paper-sunk);
+  border-left: 3px solid var(--accent);
+}
+.audit-idle { grid-template-columns: 1fr auto; border-left-color: var(--rule-firm); }
+.audit-good { border-left-color: var(--ok); }
+.audit-fair { border-left-color: var(--flag); }
+.audit-poor { border-left-color: var(--alert); }
+
+.audit-score {
+  font: 400 2.9rem/1 var(--serif);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.audit-score small { font-size: 1.1rem; color: var(--ink-faint); }
+.audit-good .audit-score { color: var(--ok); }
+.audit-fair .audit-score { color: var(--flag); }
+.audit-poor .audit-score { color: var(--alert); }
+
+.audit-head {
+  font: 1rem/1.4 var(--serif);
+  max-width: var(--measure);
+  margin-top: 0.35rem;
+}
+.audit-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+  max-width: var(--measure);
+}
+.audit-bad { color: var(--alert); }
+.audit-when { color: var(--ink-faint); font-size: 0.8rem; }
+.audit-fails {
+  margin: 0.35rem 0 0;
+  padding-left: 1.05rem;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+.audit-fails li { margin-bottom: 0.3rem; }
+.audit-fails a { color: var(--accent); }
+.audit button { align-self: start; margin-top: 0.3rem; }
+.audit-caveat {
+  margin: 0.7rem 0 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--paper);
+  border-left: 2px solid var(--flag);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  max-width: var(--measure);
+}
+.audit-caveat strong { color: var(--flag); }
+.audit-more { color: var(--ink-faint); list-style: none; margin-left: -1.05rem; }
+
+/* --------------------------------------------------------------- downloads */
+
+.exports {
+  margin-top: 2.4rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--rule-firm);
+}
+.export-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+}
+.export-link {
+  display: block;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--rule-firm);
+  background: var(--paper);
+}
+.export-link:hover { border-color: var(--accent); background: var(--paper-sunk); }
+.export-fmt { display: block; font-weight: 600; font-size: 0.9rem; }
+.export-link:hover .export-fmt { color: var(--accent); }
+.export-why {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
+/* ------------------------------------------------- watching the browser */
+
+/* Offered, never forced. The bar is always there while a page is being read; the
+   picture only arrives when someone asks for it. */
+.viewer {
+  margin: 0.5rem 0 0.9rem;
+  border: 1px solid var(--rule-firm);
+  background: var(--paper-sunk);
+}
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.6rem 0.8rem;
+}
+.viewer-label { font-size: 0.86rem; color: var(--flag); }
+.viewer-url {
+  font: 0.76rem/1.4 var(--mono);
+  color: var(--ink-faint);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-url:hover { color: var(--accent); }
+.viewer-bar button { margin-left: auto; flex-shrink: 0; }
+.viewer-open .viewer-bar { border-bottom: 1px solid var(--rule); }
+.viewer-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-top: 1px solid var(--rule);
+}
+
+.route-list { margin: 0; padding-left: 1.05rem; }
+.route-list li { margin-bottom: 0.18rem; }
+.route-list a, .profile-value a { color: var(--accent); }
+
+
+/* ------------------------------------------------------- the settings sheet */
+
+/* A native <dialog>: it traps focus, closes on Escape and dims what is behind it
+   without a line of script to manage any of that. */
+.sheet {
+  border: 1px solid var(--rule-firm);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0;
+  width: min(34rem, calc(100vw - 2rem));
+  box-shadow: none;
+}
+.sheet::backdrop { background: rgba(10, 14, 16, 0.45); }
+.sheet-form { padding: 1.6rem 1.7rem 1.4rem; margin: 0; max-width: none; }
+.sheet-form .field { margin-bottom: 1.6rem; }
+.sheet-title {
+  font: 400 1.35rem/1.3 var(--serif);
+  margin: 0 0 1.2rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--rule);
+}
+.sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.4rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+.sheet .hint strong { color: var(--flag); }
+
+/* The masthead line that says which model is running is also the way to change it,
+   so it has to look like something you can press without becoming a button in a row
+   of text that has none. */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  border-bottom: 1px dotted var(--rule-firm);
+}
+.link-button:hover {
+  background: none;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 @media (max-width: 760px) {
@@ -442,6 +896,17 @@ button.quiet:hover { color: var(--accent); border-color: var(--accent); backgrou
   .profile-row { grid-template-columns: 1fr; gap: 0.25rem; }
   .profile-aside { text-align: left; }
   .trace-step { grid-template-columns: 1.8rem 1fr; }
+  .activity { flex-wrap: nowrap; }
   .trace-ms { display: none; }
   .stats { gap: 1.4rem; }
+  /* Below this there is no width to spend on prose, and the five columns that are
+     actually scannable are better off having it. */
+  .col-objectives, .cell-objectives { display: none; }
+  .actions { gap: 0.6rem; }
+  .actions-count { flex-basis: 100%; margin-right: 0; }
+  .audit, .audit-idle { grid-template-columns: 1fr; gap: 0.7rem; }
+  .audit button { align-self: start; }
+  .viewer-bar { flex-wrap: wrap; }
+  .viewer-url { flex-basis: 100%; order: 3; }
+  :root { --space-cell: 0.8rem; }
 }

@@ -16,13 +16,19 @@ import base64
 import json
 import time
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 from anthropic import beta_tool
 from pydantic import BaseModel
 
-from scout.agent.recorder import Recorder
+from scout.agent.recorder import Duplicate, Recorder
 from scout.browser.fetcher import http_get, needs_browser
-from scout.registry import lookup as registry_lookup
+from scout.registry import (
+    companies_house_appointments,
+    companies_house_control,
+    lookup_officers_for as officers_for,
+    lookup as registry_lookup,
+)
 from scout.browser.session import BrowserSession, PageView, normalise_url
 from scout.config import Settings
 
@@ -38,7 +44,23 @@ WEB_SEARCH_MAX_USES = 4
 # lever.
 WEB_SEARCH_MAX_USES_WITH_DOSSIER = 2
 
+# What the people branch gets, whatever the dossier holds. Measured, not guessed: a run
+# against a company whose directors publish nothing on the company site opened eight
+# pages, seven of them on that site, and reported no contact route for anybody. With
+# two searches it could not have done otherwise -- the branch whose entire job is to
+# find what is NOT on the homepage was the one given the smallest allowance, because
+# the dossier rule treats "we know where the company lives" as "we know where its
+# people are".
+#
+# A contact route is also the one finding with a floor under its value: a profile with
+# no way to reach anyone has done the expensive half of the work and stopped.
+WEB_SEARCH_MAX_USES_PEOPLE = 10
+
 WEB_FETCH_MAX_USES = 6
+
+# People cost more pages than anything else: a team page, a contact page, a press
+# release, a filing and a conference listing is five fetches before a single email.
+WEB_FETCH_MAX_USES_PEOPLE = 12
 
 # Unset, a single fetch can put an unbounded page into context. Roughly matched to
 # the browser's snapshot cap so the two engines cost comparable amounts per page.
@@ -77,8 +99,11 @@ SERVER_TOOLS: list[dict[str, Any]] = [
 ]
 
 
-def server_tools(max_searches: int = WEB_SEARCH_MAX_USES) -> list[dict[str, Any]]:
-    """The server-side tools, with this branch's search allowance.
+def server_tools(
+    max_searches: int = WEB_SEARCH_MAX_USES,
+    max_fetches: int = WEB_FETCH_MAX_USES,
+) -> list[dict[str, Any]]:
+    """The server-side tools, with this branch's allowances.
 
     Search is the one cost that no amount of caching touches: it is billed per request.
     A branch that has been told what earlier branches found needs fewer of them, so the
@@ -86,6 +111,7 @@ def server_tools(max_searches: int = WEB_SEARCH_MAX_USES) -> list[dict[str, Any]
     """
     tools = [dict(t) for t in SERVER_TOOLS]
     tools[0]["max_uses"] = max(1, max_searches)
+    tools[1]["max_uses"] = max(1, max_fetches)
     return tools
 
 
@@ -137,6 +163,11 @@ def build_tools(
         recorder.page.screenshot_path = view.screenshot_path
         if view.url and not view.blocked:
             recorder.visited_urls.add(view.url)
+        # A challenge page is not the page. Remembering the host, not just this one
+        # URL, is the point: the next thing the agent does is search, and the snippet
+        # it finds carries the content of a page the site would not serve it.
+        if view.url and view.blocked:
+            recorder.blocked_hosts.add(urlparse(view.url).netloc)
 
         recorder.log_step(
             step_type="tool_result",
@@ -157,7 +188,7 @@ def build_tools(
         return [{"type": "text", "text": text}, _image_block(png)]
 
     @beta_tool
-    def lookup_registry(name: str) -> str:
+    def lookup_registry(name: str, country: str | None = None) -> str:
         """Ask a statutory register for an organisation, by name.
 
         Free, exact, and the strongest source there is for legal identity: the
@@ -170,11 +201,20 @@ def build_tools(
 
         Args:
             name: The organisation's name, as best you know it.
+            country: Where the company is actually registered, if you know or can
+                tell -- a code or a name ("us", "France", "Germany"). Worth passing:
+                a `.com` says nothing about jurisdiction, and without this the lookup
+                falls back to the United Kingdom. If the site says San Francisco,
+                pass "us"; if the footer gives a German address, pass "de". Leave it
+                out only when you genuinely cannot tell.
         """
         if (stop := _budget_exhausted()) is not None:
             return stop
         started = time.monotonic()
-        answer = registry_lookup(name, recorder.company_domain)
+        # What the agent says beats the setting: it has read the page.
+        answer = registry_lookup(
+            name, recorder.company_domain, country or settings.country
+        )
         payload = json.dumps(answer.as_dict(), indent=1)
         for hit in answer.hits:
             if hit.source_url:
@@ -187,8 +227,115 @@ def build_tools(
         recorder.log_step(
             step_type="tool_result",
             tool_name="lookup_registry",
-            tool_input={"name": name},
+            tool_input={"name": name, "country": country},
             output_summary=payload[:2000],
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+        return payload
+
+    @beta_tool
+    def lookup_officers(company_number: str) -> str:
+        """List every director and officer a company has filed, from the register.
+
+        The best answer there is to "who runs it", and free. A team page exists only if
+        someone built one, shows whoever marketing chose, and goes stale without saying
+        so; the officer register is a legal filing, names everyone, and gives the date
+        each person was appointed. Use it for any company with a registration number,
+        including one whose own site has no team page at all.
+
+        Each serving officer comes back with an `officer_id`. Pass that to
+        `lookup_appointments` to see what else that person runs.
+
+        Record what you take from this against the `cite_this` page, which you should
+        open. Do not record the dates of birth or correspondence addresses that page
+        also carries.
+
+        Args:
+            company_number: The registration number, as the register has it.
+        """
+        if (stop := _budget_exhausted()) is not None:
+            return stop
+        started = time.monotonic()
+        answer = officers_for(
+            company_number, recorder.company_domain, settings.country
+        )
+        payload = json.dumps(answer.as_dict(), indent=1)
+        if answer.url:
+            recorder.fetched_urls.add(answer.url)
+        recorder.log_step(
+            step_type="tool_result",
+            tool_name="lookup_officers",
+            tool_input={"company_number": company_number},
+            output_summary=payload[:2000],
+            url=answer.url,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+        return payload
+
+    @beta_tool
+    def lookup_control(company_number: str) -> str:
+        """Who owns or controls a company, from the register of people with
+        significant control.
+
+        Different question from `lookup_officers`, and usually the more useful one for
+        a small company: a director can be an employee, while a person with significant
+        control is the person whose decision it is. The register records what the
+        control actually is -- 75% or more of the shares, 75% or more of the votes, the
+        right to appoint or remove directors.
+
+        When the controller is itself a company, this follows it one step to that
+        company's own controllers, because "owned by a holding company" is a fact about
+        the holding company rather than an answer about who owns this one. If the
+        answer still names a company, open its control page yourself and keep going.
+
+        Record what you take from this against the `cite_this` page, which you should
+        open. Do not record the dates of birth or correspondence addresses it carries.
+
+        Args:
+            company_number: The registration number, as the register has it.
+        """
+        if (stop := _budget_exhausted()) is not None:
+            return stop
+        started = time.monotonic()
+        answer = companies_house_control(company_number)
+        payload = json.dumps(answer.as_dict(), indent=1)
+        if answer.url:
+            recorder.fetched_urls.add(answer.url)
+        recorder.log_step(
+            step_type="tool_result",
+            tool_name="lookup_control",
+            tool_input={"company_number": company_number},
+            output_summary=payload[:2000],
+            url=answer.url,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+        return payload
+
+    @beta_tool
+    def lookup_appointments(officer_id: str) -> str:
+        """Everything else one officer is a director of.
+
+        The thing a team page can never tell you: that the person you are looking at
+        also runs three other companies, what they are, and when they took them on.
+        Worth a call for the people who actually matter to the objectives -- not for
+        every name on a board.
+
+        Args:
+            officer_id: The `officer_id` from a `lookup_officers` result.
+        """
+        if (stop := _budget_exhausted()) is not None:
+            return stop
+        started = time.monotonic()
+        answer = companies_house_appointments(officer_id)
+        payload = json.dumps(answer.as_dict(), indent=1)
+        if answer.url:
+            recorder.fetched_urls.add(answer.url)
+        recorder.log_step(
+            step_type="tool_result",
+            tool_name="lookup_appointments",
+            tool_input={"officer_id": officer_id, "name": answer.name},
+            output_summary=payload[:2000],
+            url=answer.url,
             duration_ms=int((time.monotonic() - started) * 1000),
         )
         return payload
@@ -256,12 +403,20 @@ def build_tools(
             )
             return text
 
-        # The page did not come back readable, so pay for the browser.
+        # The page did not come back readable, so pay for the browser. Whether this is
+        # the call that launches it is recorded, not inferred: it is the moment a window
+        # appears on the operator's screen, and the dashboard has to be able to say so.
+        first_launch = not session.started
         nav = session.goto(target)
         delivered = _deliver(
             nav.view,
             tool_name="open_page",
-            tool_input={"url": target, "escalated": True, "reason": reason},
+            tool_input={
+                "url": target,
+                "escalated": True,
+                "reason": reason,
+                "browser_launched": first_launch,
+            },
             include_screenshot=False,
             started=started,
         )
@@ -285,11 +440,16 @@ def build_tools(
         if (stop := _budget_exhausted()) is not None:
             return stop
         started = time.monotonic()
+        first_launch = not session.started
         result = session.goto(url)
         return _deliver(
             result.view,
             tool_name="browser_goto",
-            tool_input={"url": url, "include_screenshot": include_screenshot},
+            tool_input={
+                "url": url,
+                "include_screenshot": include_screenshot,
+                "browser_launched": first_launch,
+            },
             include_screenshot=include_screenshot,
             started=started,
         )
@@ -452,6 +612,7 @@ def build_tools(
         recorded: list[int] = []
         warnings: list[str] = []
         rejected: list[str] = []
+        duplicates: list[str] = []
 
         for item in findings:
             try:
@@ -464,6 +625,12 @@ def build_tools(
                     confidence=item.confidence,
                     reason=item.reason,
                 )
+            except Duplicate as exc:
+                # Not an error and not worth a warning: branches overlap by design,
+                # and the second branch to reach a fact is working correctly. Counted
+                # separately so the trace does not read as if something went wrong.
+                duplicates.append(f"{item.field!r}: {exc}")
+                continue
             except ValueError as exc:
                 # One bad entry must not discard the good ones in the same call.
                 rejected.append(f"{item.field!r}: {exc}")
@@ -481,12 +648,18 @@ def build_tools(
             },
             output_summary=(
                 f"{len(recorded)} recorded, {len(rejected)} rejected"
+                + (f", {len(duplicates)} already held" if duplicates else "")
                 + (f", {len(warnings)} warned" if warnings else "")
             ),
             url=findings[0].evidence_url,
         )
 
         msg = f"Recorded {len(recorded)} finding(s)."
+        if duplicates:
+            msg += (
+                f" ALREADY HELD ({len(duplicates)}, nothing to do): "
+                + "; ".join(duplicates)
+            )
         if warnings:
             msg += " WARNINGS: " + "; ".join(warnings)
         if rejected:
@@ -504,7 +677,23 @@ def build_tools(
             field: The field you could not establish.
             reason: Why not -- where you looked and what was missing.
         """
-        finding_id = recorder.mark_unknown(field_name=field, reason=reason)
+        try:
+            finding_id = recorder.mark_unknown(field_name=field, reason=reason)
+        except Duplicate as exc:
+            # Refused rather than stored. A dossier that states a company number and
+            # also says the company number could not be found is worse than either
+            # row alone, and the agent is the only thing that can resolve which it
+            # meant -- so it is told, now, while it can.
+            recorder.log_step(
+                step_type="tool_result",
+                tool_name="mark_unknown",
+                tool_input={"field": field, "reason": reason, "refused": True},
+                output_summary=f"refused: {exc}",
+            )
+            return (
+                f"Not recorded as unknown: {exc} If the established value is wrong, "
+                "record the correct one with its source instead."
+            )
         recorder.log_step(
             step_type="tool_result",
             tool_name="mark_unknown",
@@ -522,13 +711,23 @@ def build_tools(
         seniority: str | None = None,
         email: str | None = None,
         phone: str | None = None,
+        profile_url: str | None = None,
     ) -> str:
-        """Record a decision-maker the company itself publishes.
+        """Record a decision-maker the company or a public register publishes.
 
-        Only record a person named on a page the company publishes: a team page, press
-        release, imprint or public filing. Record contact details only where that page
-        publishes them. Never construct an email address from a pattern, and never record
-        a personal phone number or home address.
+        A team page, leadership page, contact or imprint page, press release, annual
+        report or officer register all count. Record contact details where that page
+        publishes them -- that is the point of reading a contact or imprint page, and a
+        published work address is a result rather than a liability.
+
+        A name on its own is the weakest result this tool can produce: it tells the
+        reader who to approach and gives them no way to do it. Where the page you are
+        reading links the person's public professional profile, record that too. It is
+        published, it is a route, and it is often the only one a small company gives.
+
+        Never construct an email address from a pattern, never record a personal mobile,
+        home address, personal email or date of birth, and never take a detail from a
+        contact database or email-finding service.
 
         Args:
             name: The person's name as published.
@@ -536,10 +735,20 @@ def build_tools(
             evidence_quote: The wording on that page naming them and their role.
             role: Their job title as published.
             seniority: Optional grouping such as founder, executive, or department head.
-            email: A business email address only if that page publishes it.
-            phone: A business phone number only if that page publishes it.
+            email: A work email address, only if that page publishes it.
+            phone: A work or switchboard number, only if that page publishes it.
+            profile_url: Their public professional profile, where a page you read
+                links it -- a LinkedIn profile, a staff page, a register entry.
         """
-        contact = {k: v for k, v in (("email", email), ("phone", phone)) if v}
+        contact = {
+            k: v
+            for k, v in (
+                ("email", email),
+                ("phone", phone),
+                ("profile", profile_url),
+            )
+            if v
+        }
         person_id, warning = recorder.record_person(
             name=name,
             role=role,
@@ -551,7 +760,7 @@ def build_tools(
         recorder.log_step(
             step_type="tool_result",
             tool_name="record_person",
-            tool_input={"name": name, "role": role},
+            tool_input={"name": name, "role": role, "routes": sorted(contact)},
             output_summary=f"person {person_id} recorded"
             + (f" (warning: {warning})" if warning else ""),
             url=evidence_url,
@@ -620,11 +829,18 @@ def build_tools(
     if settings.depth_profile.max_children > 0:
         recording.insert(-1, note_followup)
 
-    # A register is reached over plain HTTP, so every engine gets it. Keeping it
-    # common is also what keeps the engine comparison about page access alone.
+    # A register is reached over plain HTTP, so these three are common to every
+    # engine, which is also what keeps the engine comparison about page access alone.
+    registers = [
+        lookup_registry,
+        lookup_officers,
+        lookup_control,
+        lookup_appointments,
+    ]
+
     if settings.engine == "fetch":
         # No browser tools; the model works through SERVER_TOOLS alone.
-        return [lookup_registry, *recording]
+        return [*registers, *recording]
 
     if settings.engine == "browser_toolset":
         # Anthropic's browser members instead of Scout's own, executed against the
@@ -635,12 +851,12 @@ def build_tools(
         assert session is not None
         return [
             ScoutBrowserToolset(session=session, recorder=recorder),
-            lookup_registry,
+            *registers,
             *recording,
         ]
 
     return [
-        lookup_registry,
+        *registers,
         open_page,
         browser_goto,
         browser_snapshot,

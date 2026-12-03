@@ -2,8 +2,12 @@
 
 A browser is required for a page that renders itself with JavaScript and is dead
 weight on one that serves HTML. Which it is cannot be told from the host, so it is
-measured from the response: a page that returns almost no text for its size, a bot
-challenge, or an error, is reopened in a browser.
+measured from the response: a bot challenge, an error, or a page that came back with
+too little text to read, is reopened in a browser.
+
+The test that matters is how much text came back, not what share of the document it
+was. Shipping a large JavaScript bundle alongside a fully server-rendered page is
+ordinary, so the share on its own escalates pages we have already read.
 """
 
 from __future__ import annotations
@@ -23,13 +27,27 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 )
 
-# Below this a page has not told us anything, whatever its HTML says. Monzo's homepage
-# yields 479 characters; the thinnest page here that is genuinely readable yields
-# several thousand.
+# Below this a page has not told us anything, whatever its HTML says: a nav bar and a
+# cookie notice come to a few hundred characters, and so does a container that renders
+# everything else from JavaScript. The thinnest page here that genuinely reads as a
+# page yields several thousand.
 MIN_TEXT_CHARS = 900
 
-# Text as a share of raw HTML. Catches the large page that is nearly all script: the
-# real pages above sit between 0.03 and 0.07, the shell at 0.002.
+# At or above this, the fetch has come back with a page a person could read, and the
+# browser is not going to tell us anything the fetch did not.
+#
+# This is the gate the ratio test below used to go without, and it was the most
+# expensive omission in this file. A site can serve its whole homepage as HTML and
+# still ship a megabyte of JavaScript beside it, which is now the normal way to build
+# one; the ratio cannot tell that apart from an empty container. Measured against
+# browser renders of real sites, every page the ratio caught on its own above this
+# length was a page we already had: one held 94% of the rendered text, another held
+# more text than the render did. The shells that genuinely need a browser came back
+# under a few hundred characters and are caught by the floor above.
+READABLE_TEXT_CHARS = 2_000
+
+# Text as a share of raw HTML. Consulted only for a page that is also thin in absolute
+# terms, where it separates "a short page" from "a page that has not rendered yet".
 MIN_TEXT_RATIO = 0.015
 
 # A page that both carries a single-page-app container and is only thinly populated is
@@ -146,6 +164,11 @@ def needs_browser(result: FetchResult) -> tuple[bool, str]:
 
     The reason is returned for the agent and for the record: an escalation we cannot
     explain is one we cannot tune.
+
+    A browser costs seconds, a window that appears on the operator's screen, and -- when
+    it was not needed -- a claim about what the agent is doing that is not true. So the
+    bar is evidence that the fetch came back short, not a suspicion about how the site
+    was built.
     """
     if result.error is not None:
         return True, f"plain fetch failed ({result.error})"
@@ -162,16 +185,21 @@ def needs_browser(result: FetchResult) -> tuple[bool, str]:
             f"only {len(result.text)} characters of text in "
             f"{result.html_bytes} of HTML -- the page renders itself with JavaScript"
         )
-    if result.ratio < MIN_TEXT_RATIO:
-        return True, (
-            f"text is {result.ratio:.3f} of the HTML -- mostly script, "
-            "so the content is rendered client-side"
-        )
+
     if result.is_shell and len(result.text) < MARGINAL_TEXT_CHARS:
         return True, (
             "the page is a single-page-app container with only "
             f"{len(result.text)} characters in it, so most of it is still to render"
         )
+
+    # Mostly script, which is only a reason to open a browser while the text is also
+    # short. A big bundle next to a page that already reads as a page is a big bundle.
+    if result.ratio < MIN_TEXT_RATIO and len(result.text) < READABLE_TEXT_CHARS:
+        return True, (
+            f"only {len(result.text)} characters of text, and {result.ratio:.3f} of the "
+            "HTML -- the rest of the page is rendered client-side"
+        )
+
     return False, "plain fetch returned a readable page"
 
 

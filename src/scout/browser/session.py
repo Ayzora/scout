@@ -51,13 +51,26 @@ _BLOCK_MARKERS = (
 # Elements worth a ref: the agent can act on these.
 _INTERACTIVE_JS_ROLES = "a, button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [onclick]"
 
-# Pages an agent researching a company usually wants next.
+# Pages an agent researching a company usually wants next. These rank the links a
+# page actually has -- they are not URLs to try, so a site that files its small print
+# under /legal-stuff is still found, by its own link text, rather than missed because
+# the guess was wrong.
+#
+# The compliance group is here for a measured reason. A company's marketing pages
+# publish role mailboxes (info@, sales@); its compliance pages have to publish a
+# contact for data-protection enquiries, and in a small company that is a named person
+# with a real mailbox. On one measured site the only named address on the whole domain
+# was on the terms page and not on the privacy policy, so the whole group ranks rather
+# than whichever one we would have guessed.
 _NAV_HINTS = (
     "about", "about-us", "company", "who-we-are", "team", "our-team", "people",
     "leadership", "management", "board", "staff", "contact", "contact-us",
     "imprint", "impressum", "legal", "careers", "jobs", "products", "services",
     "solutions", "what-we-do", "customers", "clients", "case-studies", "news",
     "press", "blog", "locations", "offices",
+    # Compliance pages: where a named contact is published because it must be.
+    "terms", "conditions", "privacy", "policy", "cookie", "data-protection",
+    "gdpr", "datenschutz", "mentions-legales", "disclaimer",
 )
 
 # Page text is the largest cost line in a run, so this is a budget as much as a limit.

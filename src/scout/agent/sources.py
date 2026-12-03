@@ -26,6 +26,38 @@ TIER_NAMES = {
     TIER_AGGREGATOR: "aggregator",
 }
 
+# Whether the page behind a citation was actually read, which is a different question
+# from how good the page is. A statutory register is tier 1 whether or not anyone
+# opened it, and a tier-1 citation nobody opened is the most misleading row a dossier
+# can carry: it looks like the strongest evidence in the profile and it is the weakest.
+#
+# The distinction is cheap to make and impossible to reconstruct later, so it is stored
+# per evidence row rather than derived at display time.
+READ_OPENED = "opened"  # this exact URL was read in this session
+READ_SAME_HOST = "same_host"  # another page on this host was read, not this one
+READ_UNREAD = "unread"  # never opened: a search result, or the model's own memory
+
+READ_STATE_LABELS = {
+    READ_OPENED: "read",
+    READ_SAME_HOST: "same site, other page",
+    READ_UNREAD: "not opened",
+}
+
+
+def read_state_label(state: str | None) -> str:
+    return READ_STATE_LABELS.get(state or "", "unknown")
+
+
+def is_read(state: str | None) -> bool:
+    """Whether a citation rests on a page this session actually opened.
+
+    ``same_host`` counts as not read. It is the state that produced the worst row in
+    testing: the agent opened a register's search page, the register refused it, and
+    the detail-page facts it then took from a search snippet passed a host-level check
+    and displayed as a sound register citation.
+    """
+    return state == READ_OPENED
+
 # Primary records. A company's filing with its own regulator is the strongest claim
 # available about its legal identity, officers and accounts.
 REGISTRY_HOSTS = frozenset(
@@ -48,6 +80,25 @@ REGISTRY_HOSTS = frozenset(
         "digital.nhs.uk",
         "nhsbsa.nhs.uk",
         "odsdatasearchandexport.nhsbsa.nhs.uk",
+        # US state registers. There is no federal company register, so for the great
+        # majority of American companies -- which never file with the SEC -- the
+        # state's Secretary of State *is* the primary record. Tiering them correctly
+        # is safe now that whether a page was actually opened is recorded separately:
+        # Florida's register is tier 1 and refuses automated readers, and those are
+        # two independent facts about it rather than a contradiction.
+        "bizfileonline.sos.ca.gov",  # California
+        "icis.corp.delaware.gov",  # Delaware
+        "corp.delaware.gov",
+        "search.sunbiz.org",  # Florida
+        "sunbiz.org",
+        "dos.fl.gov",
+        "apps.dos.ny.gov",  # New York
+        "dos.ny.gov",
+        "mycpa.cpa.state.tx.us",  # Texas comptroller
+        "sos.state.tx.us",
+        "sos.wa.gov",  # Washington
+        "azcc.gov",  # Arizona
+        "sos.ga.gov",  # Georgia
         "cqc.org.uk",  # UK health and social care regulator
         "fca.org.uk",  # UK financial regulator
         "register.fca.org.uk",

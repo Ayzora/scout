@@ -42,9 +42,23 @@ BRANCH_BRIEFS = {
         "One entry per product or service rather than one long string."
     ),
     BranchName.PEOPLE: (
-        "Who runs the company: named leadership and their roles, as published by the "
-        "company itself or in a public filing. No email guessing, no personal "
-        "contact details, nothing from a contact database."
+        "Who runs the company and how they are reached. Named leadership and their "
+        "roles, from the officer register and the company's own pages. Then every way "
+        "to reach the company or a named person. Look first at the pages a company "
+        "publishes because it must rather than because it wants to -- its compliance "
+        "pages carry a named data-protection contact, usually the only named mailbox "
+        "on a small company's site -- finding them from the site's own links rather "
+        "than by guessing URLs. Then the contact page in full, recording every role "
+        "mailbox on it rather than the first. Then press and investor contacts and "
+        "switchboards. Then, for a named person's "
+        "own address, the documents that publish one beside a name -- regulatory "
+        "filings and prospectuses, press releases, research papers, patent filings, "
+        "grant records, professional registers. Then directories, listings, "
+        "aggregators and contact databases, named in the value so a reader can weigh "
+        "them. Also worth following: the other organisations a director runs, whose "
+        "own press or investor contact is a published route that reaches that person. "
+        "Weak sources are recorded and reported as weak, not skipped. No email "
+        "guessing and no personal contact details."
     ),
     BranchName.FINANCIALS: (
         "Size and money: revenue, profit, funding rounds, investors, headcount, "
@@ -235,7 +249,8 @@ _REQUIRED_QUESTIONS = {
     ),
     BranchName.PEOPLE: (
         "Who runs {label}? Name every director, officer or senior manager the "
-        "company or a public register publishes, with their role."
+        "company or a public register publishes, with their role, and record the work "
+        "contact routes the company publishes for reaching them."
     ),
 }
 

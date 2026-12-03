@@ -140,8 +140,16 @@ def test_invented_source_url_is_flagged(ctx, fixture_site):
     assert recorder.unsourced_claims == 1
 
 
-def test_same_host_other_page_is_not_flagged(ctx, fixture_site):
-    """A page on a host we did visit is plausible and should not cry wolf."""
+def test_same_host_other_page_is_recorded_as_unread(ctx, fixture_site):
+    """A sibling page on a visited host counts as not opened.
+
+    This used to pass silently, on the reasoning that a page on a site we had read
+    was plausible enough not to cry wolf. A blind test showed what that costs: the
+    agent opened a company register's search page, the register refused it, and the
+    detail-page facts it then took from a search snippet were cited to the detail
+    URL. Host-level plausibility is exactly the check those citations passed, and
+    they were the strongest-looking rows in the dossier.
+    """
     settings, recorder, tools, cr_id = ctx
     _call(tools, "browser_goto", url=f"{fixture_site}/index.html")
     msg = _call(
@@ -157,7 +165,15 @@ def test_same_host_other_page_is_not_flagged(ctx, fixture_site):
             }
         ],
     )
-    assert "WARNING" not in msg
+    assert "WARNING" in msg
+    assert "was not opened" in msg
+    with session_scope(settings) as session:
+        states = [
+            e.read_state
+            for e in session.query(m.Evidence).all()
+            if e.source_url.endswith("careers.html")
+        ]
+    assert states == ["same_host"]
 
 
 def test_unknown_kind_is_rejected_by_the_schema(ctx):

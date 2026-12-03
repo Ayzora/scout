@@ -20,6 +20,8 @@ import pytest
 from scout.agent.sources import TIER_REGISTRY, source_tier
 from scout.registry import (
     RegistryAnswer,
+    companies_house_appointments,
+    companies_house_officers,
     companies_house_search,
     is_nhs,
     lookup,
@@ -58,6 +60,66 @@ CH_RESPONSE = {
             "address": {"postal_code": "EC2A 4BX"},
         }
     ]
+}
+
+
+# The officer register, in the shape Companies House returns it. Two serving officers
+# and one resigned, so the ordering and the `serving` flag are both exercised; the date
+# of birth and correspondence address are present because the real payload carries them
+# and the point is that nothing reads them out.
+CH_OFFICERS_RESPONSE = {
+    "items": [
+        {
+            "name": "OLDER, Priya",
+            "officer_role": "director",
+            "appointed_on": "2016-04-02",
+            "resigned_on": "2021-11-30",
+            "nationality": "British",
+            "date_of_birth": {"month": 3, "year": 1974},
+            "address": {"premises": "12", "address_line_1": "Hillside Road"},
+            "links": {"officer": {"appointments": "/officers/aBc123/appointments"}},
+        },
+        {
+            "name": "QUAYLE, Martin John",
+            "officer_role": "director",
+            "appointed_on": "2015-02-06",
+            "occupation": "Engineer",
+            "nationality": "British",
+            "links": {"officer": {"appointments": "/officers/xYz789/appointments"}},
+        },
+        {
+            "name": "EXAMPLE SECRETARIES LIMITED",
+            "officer_role": "corporate-secretary",
+            "appointed_on": "2015-02-06",
+        },
+    ]
+}
+
+CH_APPOINTMENTS_RESPONSE = {
+    "name": "Martin John QUAYLE",
+    "items": [
+        {
+            "officer_role": "director",
+            "appointed_on": "2015-02-06",
+            "appointed_to": {
+                "company_name": "EXAMPLE BANK LIMITED",
+                "company_number": "00000001",
+                "company_status": "active",
+            },
+        },
+        {
+            "officer_role": "director",
+            "appointed_on": "2009-07-14",
+            "resigned_on": "2014-01-31",
+            "appointed_to": {
+                "company_name": "EXAMPLE HOLDINGS LIMITED",
+                "company_number": "00000002",
+                "company_status": "dissolved",
+            },
+        },
+        # No company number, so there is nothing to look up and nothing to cite.
+        {"officer_role": "director", "appointed_to": {"company_name": "MYSTERY LTD"}},
+    ],
 }
 
 
@@ -189,6 +251,89 @@ def test_the_answer_serialises_for_the_tool(fake_json):
     fake_json(ODS_RESPONSE)
     payload = json.loads(json.dumps(lookup("Example Ambulance", "example.nhs.uk").as_dict()))
     assert payload["results"][0]["registry"] == "NHS ODS"
+
+
+# ------------------------------------------------------------------ the officers
+
+
+def test_without_a_key_the_officers_page_is_handed_over_rather_than_guessed_at(
+    monkeypatch,
+):
+    """The same discipline as the company search: give the agent the page to read."""
+    monkeypatch.delenv("COMPANIES_HOUSE_API_KEY", raising=False)
+    answer = companies_house_officers("00000001")
+    assert not answer.officers
+    assert "no companies_house_api_key" in (answer.note or "").lower()
+    assert answer.url == (
+        "https://find-and-update.company-information.service.gov.uk"
+        "/company/00000001/officers"
+    )
+
+
+def test_officers_are_read_with_serving_ones_first(monkeypatch, fake_json):
+    monkeypatch.setenv("COMPANIES_HOUSE_API_KEY", "test-key")
+    fake_json(CH_OFFICERS_RESPONSE)
+    answer = companies_house_officers("00000001")
+
+    names = [o.name for o in answer.officers]
+    assert names.index("QUAYLE, Martin John") < names.index("OLDER, Priya"), (
+        "a resigned officer is not who you would write to, so it sorts last"
+    )
+    assert answer.as_dict()["serving_count"] == 2
+    assert answer.url.endswith("/company/00000001/officers")
+
+
+def test_an_officer_carries_the_id_that_unlocks_their_other_companies(
+    monkeypatch, fake_json
+):
+    """The id is only in the appointments link, so it has to be dug out of it."""
+    monkeypatch.setenv("COMPANIES_HOUSE_API_KEY", "test-key")
+    fake_json(CH_OFFICERS_RESPONSE)
+    answer = companies_house_officers("00000001")
+    quayle = next(o for o in answer.officers if o.name.startswith("QUAYLE"))
+    assert quayle.officer_id == "xYz789"
+    assert quayle.appointed_on == "2015-02-06"
+
+
+def test_the_date_of_birth_and_address_are_not_read_out_of_the_register(
+    monkeypatch, fake_json
+):
+    """Both are published by the register. Neither is this tool's business, and a
+    correspondence address is sometimes a home."""
+    monkeypatch.setenv("COMPANIES_HOUSE_API_KEY", "test-key")
+    fake_json(CH_OFFICERS_RESPONSE)
+    payload = json.dumps(companies_house_officers("00000001").as_dict())
+    assert "date_of_birth" not in payload
+    assert "1974" not in payload
+    assert "Hillside" not in payload
+
+
+def test_a_missing_number_asks_for_one_rather_than_calling_the_register(monkeypatch):
+    monkeypatch.setenv("COMPANIES_HOUSE_API_KEY", "test-key")
+    answer = companies_house_officers("  ")
+    assert not answer.officers and answer.url is None
+
+
+def test_other_appointments_name_the_companies_and_their_numbers(monkeypatch, fake_json):
+    monkeypatch.setenv("COMPANIES_HOUSE_API_KEY", "test-key")
+    fake_json(CH_APPOINTMENTS_RESPONSE)
+    answer = companies_house_appointments("xYz789")
+
+    assert answer.name == "Martin John QUAYLE"
+    assert [a.company_number for a in answer.appointments] == ["00000001", "00000002"], (
+        "serving appointments first, and the one with no company number is unusable"
+    )
+    assert answer.appointments[0].as_dict()["serving"] is True
+    assert answer.appointments[1].as_dict()["serving"] is False
+
+
+def test_a_register_outage_hands_back_the_page_instead_of_failing(monkeypatch):
+    monkeypatch.setenv("COMPANIES_HOUSE_API_KEY", "test-key")
+    monkeypatch.setattr(
+        "scout.registry._get_json", lambda url, headers=None: (None, "HTTP 502")
+    )
+    answer = companies_house_officers("00000001")
+    assert "502" in answer.note and answer.url.endswith("/officers")
 
 
 # ------------------------------------------------------------------- live check

@@ -21,7 +21,7 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "40c19b51c09e"
-HEAD = "566689b1ac88"
+HEAD = "b31d7f9a2c84"
 
 
 def _alembic(*args: str, data_dir: Path) -> subprocess.CompletedProcess:
@@ -85,9 +85,11 @@ def test_migrating_from_empty_builds_the_whole_schema(fresh_db):
         "branches",
         "qualifications",
         "reviews",
+        "verifications",
     ):
         assert _has_table(fresh_db, table), f"missing {table}"
     assert _has_column(fresh_db, "evidence", "source_tier")
+    assert _has_column(fresh_db, "evidence", "read_state")
     assert _has_column(fresh_db, "steps", "branch_id")
     assert _has_column(fresh_db, "runs", "engine")
 
@@ -122,6 +124,7 @@ def test_downgrade_and_upgrade_round_trip(fresh_db):
     assert _has_table(fresh_db, "branches")
     assert _has_column(fresh_db, "findings", "branch_id")
     assert _has_column(fresh_db, "people", "branch_id")
+    assert _has_column(fresh_db, "runs", "archived_at")
 
 
 def test_a_fresh_install_is_not_reported_as_out_of_date(tmp_path):

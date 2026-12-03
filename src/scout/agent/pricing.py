@@ -6,6 +6,9 @@ wrong number -- the evaluation report should never show an invented cost.
 
 Cache *writes* are billed above the base input rate; the standard five-minute multiplier
 is applied below. Treat reported cost as a close estimate, not an invoice.
+
+Costs are stored and shown in USD, the currency the API bills in. One formatter, so the
+dashboard, the command line and the case study cannot drift into three house styles.
 """
 
 from __future__ import annotations
@@ -45,3 +48,24 @@ def estimate_cost_usd(
         + cache_write_tokens * rates["input"] * CACHE_WRITE_MULTIPLIER
     ) / per_token
     return tokens + web_searches * WEB_SEARCH_USD_PER_REQUEST
+
+
+def format_usd(usd: float | None, *, dash: str = "-") -> str:
+    """A cost as dollars, with enough decimals to be worth reading.
+
+    Always dollars, never cents. Two units in one column is what makes a table of costs
+    hard to read: "3.4c" beside "$1.97" asks the reader to convert before they can tell
+    which is larger, and a total in dollars under a list in cents reads as an error.
+    One unit, and more decimals when the number is small.
+
+    A dash, not a zero, for an unknown cost: a model with no published price yields
+    None, and a free run is not the same claim as an unmeasured one.
+    """
+    if usd is None:
+        return dash
+    size = abs(usd)
+    if size == 0:
+        # Zero is zero, not four decimal places of it.
+        return "$0.00"
+    places = 2 if size >= 1 else 3 if size >= 0.1 else 4
+    return f"${usd:.{places}f}"

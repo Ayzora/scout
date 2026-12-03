@@ -82,6 +82,11 @@ class Settings:
     max_steps: int
     page_timeout_ms: int
     respect_robots: bool
+    #: Which country's company register to ask. None means "work it out from the
+    #: domain", which is right far more often than any single default, because a
+    #: fixed default is how a tool ends up asking Companies House about a German
+    #: company and reporting that it does not exist.
+    country: str | None
     data_dir: Path
 
     @property
@@ -160,7 +165,13 @@ def load_settings() -> Settings:
         depth=depth,
         synthesis_model=os.getenv("SCOUT_SYNTHESIS_MODEL", model).strip(),
         task_budget_tokens=budget,
-        headed=_env_bool("SCOUT_HEADED", True),
+        # Off by default. A window appearing on someone's screen mid-run, driving
+        # itself, with nothing on it that says what it is, is the single most
+        # alarming thing Scout used to do -- and taking the focus from whatever they
+        # were typing into made it worse. The run page shows what the browser is
+        # reading instead, as it happens, inside the page they are already watching.
+        # SCOUT_HEADED=1 brings the real window back for debugging.
+        headed=_env_bool("SCOUT_HEADED", False),
         # Off deliberately -- see context_management_arg in agent/loop.py.
         context_editing=_env_bool("SCOUT_CONTEXT_EDITING", False),
         max_steps=_env_int("SCOUT_MAX_STEPS", 60),
@@ -169,5 +180,74 @@ def load_settings() -> Settings:
         # no logins, no evasion.
         respect_robots=_env_bool("SCOUT_RESPECT_ROBOTS", True),
         page_timeout_ms=_env_int("SCOUT_PAGE_TIMEOUT_MS", 20_000),
+        country=(os.getenv("SCOUT_COUNTRY") or "").strip() or None,
         data_dir=data_dir,
     )
+
+
+# The file the dashboard writes when someone changes the key or the model there.
+# Next to the project rather than in the data directory, because it is the file
+# load_dotenv() already reads and the command line already honours -- two places to
+# set the key, disagreeing silently, is worse than one place with a rough editor.
+ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+
+
+def write_env(updates: dict[str, str | None], path: Path | None = None) -> Path:
+    """Set or remove keys in ``.env``, leaving everything else as it was.
+
+    Rewritten line by line rather than regenerated: a .env is usually hand-edited and
+    full of comments and settings this function knows nothing about, and replacing it
+    wholesale would quietly delete them. A value of None removes the key.
+
+    The new values are also applied to ``os.environ``, so a reload takes effect in
+    this process without a restart.
+    """
+    path = path or ENV_PATH
+    existing = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+
+    out: list[str] = []
+    handled: set[str] = set()
+    for line in existing:
+        name = line.split("=", 1)[0].strip()
+        if name in updates and not line.lstrip().startswith("#"):
+            handled.add(name)
+            value = updates[name]
+            if value is not None:
+                out.append(f"{name}={value}")
+            # A None value drops the line entirely.
+            continue
+        out.append(line)
+
+    for name, value in updates.items():
+        if name not in handled and value is not None:
+            out.append(f"{name}={value}")
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(out).rstrip("\n") + "\n"
+    path.write_text(text, encoding="utf-8")
+    # Readable only by its owner: it holds an API key that bills a real account.
+    try:
+        path.chmod(0o600)
+    except OSError:
+        # A filesystem that will not take a mode is not a reason to fail the write.
+        pass
+
+    for name, value in updates.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    return path
+
+
+def mask_key(key: str | None) -> str | None:
+    """Enough of a key to recognise it by, never enough to use.
+
+    The dashboard has to be able to say "the key ending 4f2a is in use" so somebody
+    can tell which of their keys it is. It must never be able to say more than that,
+    whatever the caller asks for.
+    """
+    if not key:
+        return None
+    tail = key[-4:]
+    return f"sk-ant-…{tail}"

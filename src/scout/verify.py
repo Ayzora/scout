@@ -421,3 +421,53 @@ def verify_run(
         pages_unreachable=unreachable,
         pages_fetched=fetched,
     )
+
+
+def save_report(settings: Settings, report: VerifyReport, duration_s: float | None = None) -> int:
+    """Store a verification, one row per company run it covered.
+
+    Written after the fact rather than during, so a check that is interrupted stores
+    nothing instead of a partial score that would read as a real one.
+    """
+    by_company: dict[int, list[QuoteCheck]] = {}
+    for check in report.checks:
+        by_company.setdefault(check.company_run_id, []).append(check)
+
+    written = 0
+    with session_scope(settings) as s:
+        for company_run_id, checks in by_company.items():
+            part = VerifyReport(
+                checks=checks,
+                pages_loaded=report.pages_loaded,
+                pages_unreachable=report.pages_unreachable,
+                pages_fetched=report.pages_fetched,
+            )
+            counts = part.counts()
+            s.add(
+                m.Verification(
+                    company_run_id=company_run_id,
+                    verbatim=counts[Verdict.VERBATIM.value],
+                    paraphrase=counts[Verdict.PARAPHRASE.value],
+                    not_found=counts[Verdict.NOT_FOUND.value],
+                    no_quote=counts[Verdict.NO_QUOTE.value],
+                    unreachable=counts[Verdict.UNREACHABLE.value],
+                    accuracy=part.accuracy,
+                    duration_s=duration_s,
+                    # Only the rows a reader would want to chase: everything that did
+                    # not come back clean, with enough to find it again. Storing all
+                    # of them would make the column a copy of the evidence table.
+                    checks=[
+                        {
+                            "field": c.field,
+                            "verdict": c.verdict.value,
+                            "ratio": round(c.ratio, 3),
+                            "url": c.source_url,
+                            "quote": (c.quote or "")[:300],
+                        }
+                        for c in checks
+                        if c.verdict is not Verdict.VERBATIM
+                    ],
+                )
+            )
+            written += 1
+    return written

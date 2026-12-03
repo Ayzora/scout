@@ -169,7 +169,12 @@ def test_harvested_url_satisfies_the_provenance_guard(settings):
         field_name="industry", value="Mining", kind="fact",
         evidence_url="https://news.example/story", evidence_quote="a mining firm",
     )
-    assert warning2 is None  # now it is a page the session actually read
+    # The same claim again, so it joins the claim already held rather than making a
+    # second row -- and the note says so instead of warning about provenance, because
+    # this time the page was read.
+    assert warning2 is not None
+    assert "not a page this session opened" not in warning2
+    assert "already held" in warning2
 
 
 # ----------------------------------------------------------------- persistence
@@ -398,3 +403,54 @@ def test_the_csv_has_the_same_columns_whatever_was_found(tmp_path):
     assert rows[1]["registration_number"] == ""
     assert "registration_number" in rows[1]["missing_core_fields"]
     reset_engine()
+
+
+# ------------------------------------------------------------------- currency
+
+# One formatter for every cost a person reads, so the dashboard, the command line and
+# the case study cannot drift into three house styles.
+
+
+def test_a_small_cost_keeps_enough_decimals_to_be_a_number():
+    """A company costs about four cents; "$0.04" throws away half the figure."""
+    from scout.agent.pricing import format_usd
+
+    assert format_usd(0.0383) == "$0.0383"
+
+
+def test_a_cost_over_a_dollar_is_shown_to_the_cent():
+    """Four decimals on $2.50 is noise, not precision."""
+    from scout.agent.pricing import format_usd
+
+    assert format_usd(2.498) == "$2.50"
+
+
+def test_costs_between_are_shown_to_three_places():
+    from scout.agent.pricing import format_usd
+
+    assert format_usd(0.25) == "$0.250"
+
+
+def test_an_unknown_cost_is_a_dash_rather_than_a_zero():
+    """A model with no published price yields None, and a free run is not the same
+    claim as an unmeasured one."""
+    from scout.agent.pricing import format_usd
+
+    assert format_usd(None) == "-"
+    assert format_usd(None, dash="--") == "--"
+
+
+def test_costs_are_never_shown_in_cents():
+    """Two units in one column is what makes a table of costs hard to read."""
+    from scout.agent.pricing import format_usd
+
+    for value in (0.0001, 0.0383, 0.25, 2.498, 19.5):
+        assert format_usd(value).startswith("$")
+
+
+def test_zero_is_zero_rather_than_four_decimal_places_of_it():
+    """A run that has spent nothing should read as nothing, not as a tiny
+    measurement."""
+    from scout.agent.pricing import format_usd
+
+    assert format_usd(0.0) == "$0.00"

@@ -2,6 +2,160 @@
 
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## 0.3.0 — 2026-12-02
+
+Contact information as the output, a browser that stays shut unless it is needed, and a
+dashboard that says what it is doing.
+
+### Registers, in more than one country
+
+- Scout was UK-only, with Companies House hardcoded into the lookup. A new jurisdiction
+  table covers twelve countries, naming each register, how to search it, and — the part
+  that decides whether a run finds anyone — whether that register publishes directors
+  for free. Several do not, and a run that assumes they do produces an empty People
+  panel with nothing to explain it.
+- Three registers are now queried directly instead of handed over as a link: Companies
+  House, the French `Annuaire des Entreprises` (keyless, and it names the dirigeants),
+  and SEC EDGAR.
+- `--country`, a matching control on the form, and `scout registers` to list the table.
+  Left unset the country comes from the domain: a `.co.uk` goes to Companies House, a
+  `.fr` to the French register. A `.com` is treated as saying nothing, because reading
+  "United States" out of one is the same mistake pointed at a different country.
+- French officer data drops the birth dates the register publishes, as the UK path
+  already did, and honours `opposition_diffusion_commerciale` — the flag a French
+  company sets to refuse commercial use of its register entry.
+
+### People, and how to reach them
+
+- The people branch gets ten searches and twelve fetches, not two and six. Measured:
+  a run against a company whose directors publish nothing on its own site opened eight
+  pages, seven of them on that site, made no web search at all, and reported no contact
+  route for anybody. The branch whose entire job is finding what is *not* on the home
+  page was the one given the smallest allowance, because the rule that trims searches
+  once the company has been located treated "we know where the company lives" as "we
+  know where its people are".
+- The Scope section was pulling the other way and winning: "a good run is a handful of
+  pages" is a stronger instruction than "widen the search". Contact routes are now an
+  explicit exception to it, and only while none has been found.
+- Added the sources that actually carry a work address next to a name — research
+  papers, patent filings, grant records, press releases, regulatory filings,
+  professional registers — rather than only the ones that list a company.
+
+- A `contacts` field set, and the dashboard now asks for it by default. `core` has no
+  `contact_email` or `contact_phone` in it and the web form sent no field list at all,
+  so every run started from the dashboard quietly skipped the two fields a lead list
+  exists for — a run could find exactly the right company and no way to reach it.
+  `--fields contacts` does the same from the command line.
+- `lookup_officers` reads the statutory officer register: every director with the date
+  they were appointed, free, whether or not the company ever built a team page. The
+  previous runs recorded 67 people and not one contact detail between them.
+- `lookup_appointments` lists the other companies an officer runs, which is the thing a
+  team page cannot tell you.
+- The agent is now told where published work contact details actually live — contact and
+  imprint pages, press contacts, filings, trade directories and listings — and to record
+  a weakly-sourced one rather than leave a blank. It is still forbidden to assemble an
+  address from a pattern, to record a personal mobile, home address or date of birth, or
+  to take anything from a contact database or email-finding service.
+- The People tab leads with how to reach the business, then lists people with a
+  published route first. Anything resting on neither the company nor a register carries
+  an amber `unverified` flag, so a directory-sourced number is usable without being
+  mistaken for a filing.
+
+### The browser
+
+- A page is only reopened in Chromium when the fetch came back with too little text to
+  read. Judged on the text-to-HTML *share*, as before, a site that served its whole
+  homepage as HTML but shipped a megabyte of JavaScript beside it opened a browser
+  window to re-read text the fetch already had. Measured against real sites, one such
+  page already held 94% of the rendered text and another held more than the render did.
+
+### The dashboard
+
+- Fixed a navigation item that would not highlight. An unmatched route drew "No such
+  page" without clearing the current marker, so the previous page's item stayed lit —
+  which is exactly what a browser running a cached older `app.js` looks like once
+  `index.html` gains a route that script has never heard of. The nav now clears, and
+  asset URLs carry the version so a stale script cannot outlive its page in the first
+  place.
+- A run says what it is doing, in a sentence, while it does it — and names the Chrome
+  window as its own when one opens, which it previously left unexplained on the
+  operator's screen. The trace reads as sentences rather than tool names, with the
+  measurement kept underneath.
+- Runs can be archived, restored, and deleted from the archive: select them in the list
+  and the actions appear. Deleting is refused anywhere else, because the money for a run
+  has been spent and the findings are what it bought, so clearing one off the list is not
+  the same decision as destroying it. It asks to confirm in the bar you clicked rather
+  than in a browser dialog, and an armed delete does not survive leaving the page.
+  `scout archive` and `scout delete` do the same from the command line.
+- The ideal-customer field explains the format in plain words and will fill in a working
+  example, instead of asking for valid JSON and leaving you to it.
+- Padding, row heights and the run list: a long objectives sentence used to wrap to six
+  lines in a narrow window and drag every figure beside it down a 150px cell.
+- Tables lay out properly. `width: 100%` shares surplus width among every column in
+  proportion, so a column holding "3" was handed 145px and the status ended up 189px
+  from the cost it belongs beside — a row of figures scattered across the screen.
+  Short columns now shrink to their contents and the text column takes the surplus.
+  Every value sits under the left edge of its own heading, except the status, which is
+  centred because its values are words of different lengths rather than figures. Short
+  cells sit on the row's optical centre instead of its first line, which previously
+  left a quarter of each row empty beneath them.
+- An edited stylesheet reaches the browser. Asset URLs were stamped with the release
+  version, which changes a few times a year while those files change many times a day:
+  the URL never moved, so the browser answered it from its own cache and a restarted
+  server changed nothing on screen. The stamp is a hash of the file's contents now, the
+  page is sent `no-store` and the assets `no-cache`.
+- Source links open the page the claim came from. A profile cell carries hosts, because
+  hosts are what corroboration is counted on, and those went straight into an `href`:
+  clicking `example.com` asked the dashboard for `/example.com` and got its own 404.
+  Claims carry their pages through to the surface now.
+- The new-run form no longer offers a Start button before the server has said whether
+  there is a key to spend. It read an attribute the masthead sets once `/api/health`
+  answers, so opening the form directly left it live on a server that could not run
+  anything.
+
+### Downloading a run
+
+- Every export is on the run page: Excel, CSV, JSON and Markdown, each saying what it
+  is for. The Excel file is six sheets — companies, profile, people, evidence, what was
+  not found, and what the run cost — with frozen headings, filters and live links.
+- Downloads are built in memory and sent with the run's name on them. They were written
+  to a temporary directory and deleted once the response was sent, so a browser that
+  asks twice — which Chrome does — got the second answer after the delete; and with no
+  `Content-Disposition`, every file arrived named after the URL that fetched it, so four
+  different exports all landed as `export.json`.
+
+### The model and the key
+
+- Both can be set from the dashboard, behind the line in the masthead that already
+  names them. They were environment variables and nothing else, which is right for one
+  person at a terminal and useless for anyone being handed the tool.
+- The model picker shows each model's published price and says what a dearer one costs
+  in multiples of the cheapest — a figure derived from the price table rather than
+  written down, so it stays true when prices change. Scout's own cost figures were
+  measured on the cheapest model, and it says so.
+- The key is written to the same `.env` the command line reads, the file is made
+  readable only by its owner, and it is never sent back to the browser: the dashboard
+  shows the last four characters, enough to tell which key is in use and not enough to
+  spend it. Neither can be changed while a run is in progress, which would bill one run
+  at two rates and report it at one.
+
+### Figures
+
+- Costs are shown in dollars everywhere a person reads them, to the same number of
+  decimals, through one formatter — the dashboard, the masthead total, the branch tree
+  and the command line. Previously the dashboard mixed four-decimal and three-decimal
+  dollars and the case study quoted cents below a dollar and dollars above it, which
+  asks a reader to convert before they can compare two runs. Dollars is also what the
+  API bills in and what the database stores, so nothing is converted on the way out.
+- Exactly zero reads as `$0.00` rather than `$0.0000`: a run that has spent nothing is
+  not a very small measurement.
+- The quoted price is four cents and two minutes per company — about thirty companies
+  an hour, unattended — and agrees with the measured database and the case study. The README said
+  4p, the case study said 2.9p, and neither matched "500 companies for twelve pounds".
+  Settled on dollars throughout, which is what the API bills in and what the database
+  stores, so no figure on the page is a conversion of another one.
+- "Claims recorded" and "carry a quote" are now counted against the same denominator.
+
 ## 0.2.0 — 2026-11-25
 
 Windows support, and proof for the other two.

@@ -15,6 +15,7 @@ from dataclasses import replace
 
 from scout.config import VALID_DEPTHS, load_settings
 from scout.db.session import init_db, schema_is_current
+from scout.agent.pricing import format_usd
 from scout.export import export_run_csv
 
 app = typer.Typer(
@@ -188,8 +189,18 @@ def research(
         None,
         "--fields",
         help=(
-            "Fields to populate: a preset (core, full) or a comma-separated list. "
+            "Fields to populate: a preset (core, contacts, full) or a comma-separated "
+            "list. "
             "Defaults to core -- let --objectives drive anything beyond it."
+        ),
+    ),
+    country: str = typer.Option(
+        None,
+        "--country",
+        help=(
+            "Which country's company register to ask, as a code or a name "
+            "(gb, fr, us, Germany). Left unset it is taken from the domain, and a "
+            "generic domain falls back to the UK. `scout registers` lists them."
         ),
     ),
     icp: str = typer.Option(
@@ -213,6 +224,18 @@ def research(
             )
             raise typer.Exit(code=2)
         settings = replace(settings, depth=depth)
+    if country is not None:
+        from scout import jurisdictions
+
+        code = jurisdictions.normalise(country)
+        if code is None:
+            known = ", ".join(sorted(jurisdictions.JURISDICTIONS))
+            console.print(
+                f"[red]No register configured for {country!r}.[/red] "
+                f"Known: {known}. Leave --country off to use the domain."
+            )
+            raise typer.Exit(code=2)
+        settings = replace(settings, country=code)
     init_db(settings)
 
     # Checked before anything is spent: a stale schema otherwise surfaces as a missing
@@ -304,7 +327,7 @@ def research(
                 f"{stats.get('unknowns', 0)} unknowns in "
                 f"{result.duration_s:.0f}s"
                 + (
-                    f", ${result.cost_usd:.3f}"
+                    f", {format_usd(result.cost_usd)}"
                     if result.cost_usd is not None
                     else ""
                 )
@@ -337,6 +360,29 @@ def research(
     _print_summary(results)
     console.print(
         f"\nExport with: [bold]scout export --run {run_id} -o results.csv[/bold]"
+    )
+
+
+@app.command()
+def registers() -> None:
+    """List the company registers Scout knows, and what each one publishes."""
+    from scout import jurisdictions
+
+    table = Table("code", "country", "register", "directors", "access")
+    for row in jurisdictions.choices():
+        table.add_row(
+            row["code"],
+            row["country"],
+            row["register"],
+            "free" if row["officers_public"] else "[dim]not free[/dim]",
+            "[green]direct[/green]" if row["api"] else "read the page",
+        )
+    console.print()
+    console.print(table)
+    console.print(
+        "\n[dim]Left unset, the country comes from the domain: a .co.uk goes to "
+        "Companies House, a .fr to the French register. A .com says nothing about "
+        "where a company is registered, so set --country when you know it.[/dim]"
     )
 
 
@@ -377,14 +423,111 @@ def serve(
 
 
 @app.command()
+def archive(
+    run: list[int] = typer.Option(..., "--run", help="Run id. Repeat for several."),
+    restore: bool = typer.Option(False, "--restore", help="Put them back instead."),
+) -> None:
+    """Archive runs, or put archived ones back.
+
+    Archiving takes a run out of the dashboard's list and removes nothing: the findings,
+    quotes and screenshots stay exactly where they are.
+    """
+    from scout.db.runs import archive_runs, restore_runs
+
+    settings = load_settings()
+    result = (restore_runs if restore else archive_runs)(settings, run)
+    verb = "Restored" if restore else "Archived"
+    if result.runs:
+        console.print(f"[green]{verb} {len(result.runs)} run(s)[/green]: "
+                      + ", ".join(str(i) for i in result.runs))
+    for run_id, why in result.refused.items():
+        console.print(f"[yellow]Skipped run {run_id}[/yellow]: {why}")
+    if result.missing:
+        console.print("[yellow]No such run[/yellow]: "
+                      + ", ".join(str(i) for i in result.missing))
+
+
+@app.command()
+def delete(
+    run: list[int] = typer.Option(..., "--run", help="Run id. Repeat for several."),
+    yes: bool = typer.Option(False, "--yes", help="Skip the confirmation."),
+) -> None:
+    """Delete runs and everything recorded under them. This cannot be undone.
+
+    Naming run ids here is the deliberate act that the dashboard gets from its archive,
+    so this does not require archiving first -- but it does ask, once, unless told not
+    to. Use `scout archive` if what you want is the run off the list.
+    """
+    from scout.db.runs import delete_runs
+
+    settings = load_settings()
+    if not yes:
+        ids = ", ".join(str(i) for i in run)
+        console.print(
+            f"[yellow]About to permanently delete run(s) {ids}[/yellow], with every "
+            "finding, quote, person and screenshot recorded under them."
+        )
+        if not typer.confirm("Delete them?"):
+            console.print("Nothing deleted.")
+            raise typer.Exit(0)
+
+    result = delete_runs(settings, run, only_archived=False)
+    if result.runs:
+        console.print(
+            f"[green]Deleted {len(result.runs)} run(s)[/green]: "
+            f"{result.company_runs} company runs, {result.findings} findings, "
+            f"{result.people} people, {result.steps} steps."
+        )
+    for run_id, why in result.refused.items():
+        console.print(f"[yellow]Skipped run {run_id}[/yellow]: {why}")
+    if result.missing:
+        console.print("[yellow]No such run[/yellow]: "
+                      + ", ".join(str(i) for i in result.missing))
+
+
+@app.command()
 def export(
     run: int = typer.Option(..., "--run", help="Run id to export."),
-    out: Path = typer.Option(Path("results.csv"), "--out", "-o"),
+    out: Path = typer.Option(None, "--out", "-o", help="Where to write it."),
+    fmt: str = typer.Option(
+        None,
+        "--format",
+        "-f",
+        help="csv, xlsx, json or md. Taken from the filename when not given.",
+    ),
 ) -> None:
-    """Export a run's results to CSV."""
+    """Export a run: csv for a CRM, xlsx to read, json to parse, md to send.
+
+    The format follows the filename, so ``-o dossier.xlsx`` needs nothing else.
+    """
+    from scout.export import (
+        export_run_json,
+        export_run_markdown,
+        export_run_xlsx,
+    )
+
+    writers = {
+        "csv": (export_run_csv, "rows"),
+        "xlsx": (export_run_xlsx, "company profiles"),
+        "json": (export_run_json, "company profiles"),
+        "md": (export_run_markdown, "company profiles"),
+    }
+    aliases = {"markdown": "md", "excel": "xlsx", "xls": "xlsx"}
+
+    chosen = (fmt or (out.suffix.lstrip(".") if out else "") or "csv").lower()
+    chosen = aliases.get(chosen, chosen)
+    if chosen not in writers:
+        console.print(
+            f"[red]Unknown format {chosen!r}.[/red] "
+            f"Choose one of: {', '.join(writers)}."
+        )
+        raise typer.Exit(2)
+
+    out = out or Path(f"run-{run}.{chosen}")
+    writer, unit = writers[chosen]
     settings = load_settings()
-    rows = export_run_csv(settings, run, out)
-    console.print(f"[green]Wrote {rows} rows[/green] to {out}")
+    written = writer(settings, run, out)
+    console.print(f"[green]Wrote {written} {unit}[/green] to {out}")
 
 
 @app.command()
@@ -399,11 +542,14 @@ def verify(
     Uses no model and costs nothing: it reopens the cited pages in the browser and
     matches the text. Run it after any research run.
     """
-    from scout.verify import Verdict, verify_run
+    import time
+
+    from scout.verify import Verdict, save_report, verify_run
 
     settings = load_settings()
     console.print(f"Verifying run {run} — reopening each cited page...\n")
 
+    started = time.monotonic()
     report = verify_run(
         settings,
         run,
@@ -411,6 +557,10 @@ def verify(
             f"  [{'green' if ok else 'red'}]{'read' if ok else 'failed'}[/] {url}"
         ),
     )
+    # Stored as well as printed, so the dashboard can show the score instead of
+    # telling people to run this command and take the result on trust.
+    if report.checks:
+        save_report(settings, report, duration_s=time.monotonic() - started)
 
     if not report.checks:
         console.print(
@@ -626,7 +776,7 @@ def _print_branch_tree(settings, company_run_id: int) -> None:
             colour = {"done": "green", "failed": "red", "blocked": "yellow"}.get(
                 row["status"], "white"
             )
-            cost = f"${row['cost_usd']:.3f}" if row["cost_usd"] is not None else "-"
+            cost = format_usd(row["cost_usd"])
             secs = f"{row['duration_s']:.0f}s" if row["duration_s"] else "-"
             console.print(
                 f"{'  ' * indent}[{colour}]{row['name']}[/{colour}] "
@@ -719,9 +869,6 @@ def _print_summary(results) -> None:
         usage = r.usage or {}
         coverage = stats.get("evidence_coverage")
 
-        def money(value) -> str:
-            return f"${value:.3f}" if value is not None else "-"
-
         table.add_row(
             r.domain,
             r.status,
@@ -731,9 +878,9 @@ def _print_summary(results) -> None:
             f"{coverage:.0%}" if coverage is not None else "-",
             f"{r.duration_s:.0f}s" if r.duration_s else "-",
             str(usage.get("turns", "-")),
-            money(usage.get("research_cost_usd")),
-            money(usage.get("synthesis_cost_usd")),
-            money(r.cost_usd),
+            format_usd(usage.get("research_cost_usd")),
+            format_usd(usage.get("synthesis_cost_usd")),
+            format_usd(r.cost_usd),
         )
     console.print()
     console.print(table)

@@ -18,7 +18,10 @@ from scout.agent.plan import BRANCH_BRIEFS, BranchName, BranchPlan, ResearchPlan
 from scout.agent.prompts import _as_url, system_prompt
 from scout.agent.recorder import Recorder
 from scout.agent.tools import (
+    WEB_FETCH_MAX_USES,
+    WEB_FETCH_MAX_USES_PEOPLE,
     WEB_SEARCH_MAX_USES,
+    WEB_SEARCH_MAX_USES_PEOPLE,
     WEB_SEARCH_MAX_USES_WITH_DOSSIER,
     build_tools,
     server_tools,
@@ -173,6 +176,22 @@ def _finish_branch_row(settings: Settings, outcome: BranchOutcome, cost: float |
             row.web_searches = usage.web_searches
 
 
+
+def _search_allowance(branch_name: str, dossier: "Dossier") -> int:
+    """How many searches this branch may make.
+
+    People gets the largest allowance of any branch and does not lose it to the
+    dossier rule. Everything else a profile needs is published where you would look
+    for it; a contact route for a named person is the one thing that is either
+    somewhere unobvious or nowhere, and two searches cannot tell those apart.
+    """
+    if branch_name == BranchName.PEOPLE:
+        return WEB_SEARCH_MAX_USES_PEOPLE
+    if dossier.is_empty():
+        return WEB_SEARCH_MAX_USES
+    return WEB_SEARCH_MAX_USES_WITH_DOSSIER
+
+
 def run_branch(
     *,
     client: Anthropic,
@@ -190,6 +209,7 @@ def run_branch(
     on_step: Any = None,
     dossier: "Dossier | None" = None,
     max_searches: int = WEB_SEARCH_MAX_USES,
+    max_fetches: int = WEB_FETCH_MAX_USES,
 ) -> BranchOutcome:
     """One branch: one conversation, one question, one budget."""
     # Imported here because loop.py imports this module.
@@ -236,7 +256,7 @@ def run_branch(
                 }
             ],
             messages=[{"role": "user", "content": brief}],
-            tools=[*tools, *server_tools(max_searches)],
+            tools=[*tools, *server_tools(max_searches, max_fetches)],
             thinking={"type": "adaptive"},
             output_config={
                 "effort": settings.effort,
@@ -391,11 +411,14 @@ def run_branches(
             dossier=dossier,
             # The first branch has to find the company; the ones after it have been
             # told where it lives, so they are given fewer searches rather than
-            # trusted to want fewer.
-            max_searches=(
-                WEB_SEARCH_MAX_USES
-                if dossier.is_empty()
-                else WEB_SEARCH_MAX_USES_WITH_DOSSIER
+            # trusted to want fewer. People is the exception: knowing where a company
+            # lives tells you nothing about where its people are published, and that
+            # branch is the one carrying the result anybody acts on.
+            max_searches=_search_allowance(branch.name, dossier),
+            max_fetches=(
+                WEB_FETCH_MAX_USES_PEOPLE
+                if branch.name == BranchName.PEOPLE
+                else WEB_FETCH_MAX_USES
             ),
         )
 

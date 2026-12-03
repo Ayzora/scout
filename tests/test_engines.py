@@ -31,7 +31,13 @@ RECORDING_TOOLS = {
 }
 # Reached over plain HTTP, so every engine has them. Keeping them common is what
 # keeps the engine comparison about page access alone.
-SHARED_TOOLS = {"lookup_registry"}
+# The registers: plain HTTP, so every engine gets all three.
+SHARED_TOOLS = {
+    "lookup_registry",
+    "lookup_officers",
+    "lookup_control",
+    "lookup_appointments",
+}
 
 BROWSER_TOOLS = {
     "open_page",
@@ -223,17 +229,31 @@ def test_server_tools_are_capped(tmp_path):
 
 def test_default_fields_are_small():
     """The default drives how much the agent chases, so it is part of the cost."""
-    from scout.agent.prompts import DEFAULT_FIELDS, FULL_PROFILE_FIELDS, resolve_fields
+    from scout.agent.prompts import (
+        DEFAULT_FIELDS,
+        FULL_PROFILE_FIELDS,
+        parse_collect,
+        resolve_fields,
+    )
 
     assert len(DEFAULT_FIELDS) < len(FULL_PROFILE_FIELDS)
     assert resolve_fields(None) == DEFAULT_FIELDS
     assert resolve_fields("full") == FULL_PROFILE_FIELDS
     assert resolve_fields("FULL") == FULL_PROFILE_FIELDS
-    assert resolve_fields("industry, ceo_name") == ["industry", "ceo_name"]
+    # A name the schema knows is a field. A name it does not know is not silently
+    # turned into a column nothing will ever populate -- it is treated as a sentence
+    # about what the person wants, and parse_collect hands it back to go in the
+    # objectives.
+    assert resolve_fields("industry, revenue") == ["industry", "revenue"]
+    fields, extra = parse_collect("industry, ceo_name")
+    assert fields == ["industry"]
+    assert extra == "ceo_name"
     # Everything the core set names must survive into the full set.
     assert set(DEFAULT_FIELDS) <= set(FULL_PROFILE_FIELDS)
-    with pytest.raises(ValueError, match="no field names"):
-        resolve_fields(",,,")
+    # A free-text box cannot be allowed to fail a run. Punctuation with nothing in it
+    # means the person typed nothing useful, which is the same as typing nothing.
+    assert resolve_fields(",,,") == DEFAULT_FIELDS
+    assert parse_collect(",,,") == (DEFAULT_FIELDS, None)
 
 
 # ------------------------------------------------------------------ what each is told

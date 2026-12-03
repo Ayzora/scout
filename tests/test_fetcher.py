@@ -20,6 +20,7 @@ import pytest
 from scout.browser.fetcher import (
     MIN_TEXT_CHARS,
     MIN_TEXT_RATIO,
+    READABLE_TEXT_CHARS,
     FetchResult,
     html_to_text,
     http_get,
@@ -74,13 +75,29 @@ def test_a_javascript_shell_is_escalated():
     assert "479" in why and "JavaScript" in why
 
 
-def test_a_large_page_that_is_mostly_script_is_escalated():
-    """Enough text to pass the floor, but not enough to be the page."""
-    text = "word " * 400            # 2,000 chars, above MIN_TEXT_CHARS
+def test_a_thin_page_that_is_mostly_script_is_escalated():
+    """Past the floor, but still too little text to be the page itself."""
+    text = "word " * 280            # 1,400 chars: above the floor, below readable
     escalate, why = needs_browser(_result(text=text, html_bytes=900_000))
-    assert len(text) > MIN_TEXT_CHARS, "this case must not be caught by the floor"
+    assert MIN_TEXT_CHARS < len(text) < READABLE_TEXT_CHARS
     assert escalate
-    assert "script" in why
+    assert "client-side" in why
+
+
+def test_a_readable_page_is_not_escalated_for_shipping_a_large_bundle():
+    """The regression this threshold exists for.
+
+    A site can serve its whole homepage as HTML and still ship a megabyte of script
+    next to it. Judged on the ratio alone every one of those pages opened a browser
+    window to re-read text the fetch already had -- slower, more expensive, and a
+    window appearing on the operator's screen for no reason.
+    """
+    text = "word " * 500            # 2,500 chars of real text
+    result = _result(text=text, html_bytes=1_200_000)
+    assert result.ratio < MIN_TEXT_RATIO, "the ratio test would have caught this"
+    escalate, why = needs_browser(result)
+    assert not escalate
+    assert "readable" in why
 
 
 def test_the_two_thresholds_do_not_overlap():
