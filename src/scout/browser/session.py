@@ -235,7 +235,7 @@ class PageView:
         parts.append(self.text)
         if self.truncated:
             parts.append(
-                "\n[snapshot truncated — scroll or open a more specific page for more]"
+                "\n[snapshot truncated. Scroll or open a more specific page for more]"
             )
         return "\n".join(parts)
 
@@ -328,6 +328,12 @@ class BrowserSession:
     timeout_ms: int = 20_000
     snapshot_cap: int = _SNAPSHOT_CHAR_CAP
     respect_robots: bool = True
+    #: Cookies from sites the operator has signed in to, as Playwright's storage
+    #: state. None means a clean browser, which is the default and the usual case.
+    storage_state: dict | None = None
+    #: Hosts whose robots.txt is set aside because there is a live sign-in for them.
+    #: Narrow on purpose: a site nobody has connected stays refused.
+    robots_exempt: frozenset[str] = frozenset()
 
     _pw: Playwright | None = field(default=None, init=False, repr=False)
     _browser: object | None = field(default=None, init=False, repr=False)
@@ -362,6 +368,9 @@ class BrowserSession:
         context = self._browser.new_context(
             viewport={"width": 1440, "height": 900},
             locale="en-GB",
+            # Cookies are domain-scoped by the browser, so a context holding several
+            # sites' sessions still sends each site only its own.
+            **({"storage_state": self.storage_state} if self.storage_state else {}),
         )
         context.set_default_timeout(self.timeout_ms)
         self._page = context.new_page()
@@ -508,9 +517,21 @@ class BrowserSession:
 
     # ------------------------------------------------------------- navigation
 
+    def signed_in_for(self, url: str) -> bool:
+        """True when this URL belongs to a site the operator has connected."""
+        host = (urlparse(url).netloc or "").lower().split(":")[0].removeprefix("www.")
+        return any(
+            host == h or host.endswith("." + h) for h in self.robots_exempt
+        )
+
     def goto(self, raw_url: str) -> NavResult:
         url = normalise_url(raw_url)
         allowed, why = self._robots.allowed(url)
+        # A site the operator is signed in to is read as that operator, which is a
+        # different thing from crawling it anonymously. LinkedIn's robots.txt is
+        # Disallow: / for everyone, so without this a connected account reads nothing.
+        if not allowed and self.signed_in_for(url):
+            allowed, why = True, None
         if not allowed:
             return NavResult(
                 view=PageView(
@@ -551,7 +572,7 @@ class BrowserSession:
         view = self.snapshot(note=note)
         if status in (401, 403, 429):
             view.blocked = True
-            view.note = f"HTTP {status} — access refused. Do not retry aggressively."
+            view.note = f"HTTP {status}: access refused. Do not retry aggressively."
         return NavResult(view=view, status=status)
 
     def back(self) -> PageView:

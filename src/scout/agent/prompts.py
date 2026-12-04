@@ -40,6 +40,8 @@ _HOW_TO_WORK_BROWSER = """\
 5. Use `web_search` to find a page you do not have a URL for. Searching is the one
    thing here billed per call rather than per word, so prefer opening a URL you were
    already given -- including any listed in your brief -- over searching for it again.
+   Finding a named person's profile is the exception, because it is never on the
+   company's own site: see "Social and professional profiles".
 6. Some information only appears after an interaction: expanding a section, accepting a
    cookie banner, or clicking a "meet the team" button. Interact when that is what a
    person would do.
@@ -64,7 +66,8 @@ You have no browser. Your only ways to read the web are `web_search` and `web_fe
    Pages worth trying on most sites: /about, /about-us, /team, /leadership, /contact,
    /products, /services, /careers, /news, /press.
 3. Use `web_search` when the company's own site does not answer something, when you need a
-   URL you do not have, or to corroborate a claim.
+   URL you do not have, or to corroborate a claim. A named person's profile is always
+   one of these: see "Social and professional profiles".
 
 Two limits you cannot work around, and should not pretend otherwise:
 
@@ -217,14 +220,30 @@ us on LinkedIn" -- and they are worth following, in this order:
 3. **A named person's own professional profile**, recorded with `record_person` as
    `profile_url`.
 
-Two rules about these sites specifically, because they behave differently from the rest
+**When you have a name and no way to reach the person, search for their profile.** The
+officer register gives you names and no routes, so this is the usual state after reading
+it, and it is the one case where searching beats opening another page on the company's
+own site: a person's profile is never linked from their employer's website. Search for
+the person's name, the company's name, and `linkedin.com/in`. One search per person, and
+only for people whose role makes them worth reaching.
+
+Record `profile_url` **only when the result itself ties that name to this company** --
+the title or the snippet names both the person and the employer. The register is full of
+common names, and a profile belonging to a different person of the same name is a wrong
+answer rather than a partial one: it sends a client to a stranger. Where the tie is not
+in the result, record the person with no profile and move on. A blank is a result; a
+plausible stranger is a defect.
+
+Three rules about these sites specifically, because they behave differently from the rest
 of the web:
 
-* **LinkedIn and most social sites refuse automated readers**, with a login wall or a
-  challenge page. That is a refusal like any other: do not work around it. If a search
-  result shows you a profile URL and the role in its title, the profile URL is a real
-  published route and worth recording -- but cite the page you actually read, and do not
-  write down details you have not seen on a page.
+* **Never log in, and never try to.** LinkedIn and most social sites refuse automated
+  readers, with a login wall or a challenge page. That is a refusal like any other: do
+  not work around it. The profile URL in a search result is published, and recording it
+  needs no account. The page behind the wall is not published to you, so do not open it.
+* **Cite the page you actually read.** When the profile URL came from a search result,
+  the search result is the evidence, and the role you write down is the role that result
+  stated. Do not describe a page you did not see.
 * **Never record anything behind a login**, and never anything from a contact-finding or
   email-guessing service. A profile URL the company itself links is published. A personal
   mobile number from a data broker is not, however easy it is to find.
@@ -378,7 +397,7 @@ result. If you cannot find named people at all, say so with `mark_unknown`.
 
 # Scope
 
-The objectives and the requested fields are the job, and finishing it is the goal — not
+The objectives and the requested fields are the job, and finishing it is the goal, not
 collecting as much as possible. Extra findings nobody asked for cost real money and bury
 the ones that were wanted, so prefer a complete answer to a broad one.
 
@@ -398,7 +417,7 @@ stop -- the exception is for an empty result, not a licence to collect.
 # Finishing
 
 Call `finish_research` **as soon as** the objectives and fields are covered, or the public
-sources are exhausted — whichever comes first. Do not look for more work once you are done.
+sources are exhausted, whichever comes first. Do not look for more work once you are done.
 Pass a short summary of what you established and what you could not. Call it exactly once.
 """
 
@@ -441,11 +460,63 @@ def _field_names_section() -> str:
     return _FIELD_NAMES.format(columns=describe_columns())
 
 
-def system_prompt(engine: str) -> str:
+# Added only when the operator has connected an account. Without it the rules above
+# stand and the agent is told never to read these sites, which is the right default:
+# the permission comes from a person signing in, not from the tool deciding to.
+_SIGNED_IN = """\
+# Sites you are signed in to
+
+The operator has signed in to {labels} in this browser, as themselves, and asked you
+to use it. For {labels} only, the rule above against reading a site that refuses
+automated readers does not apply: you are reading it as the person who signed in.
+
+What that changes, and nothing else:
+
+* You may open profile and company pages on {labels} and read what they show. The
+  company's own page listing its people is the one worth opening first: it names the
+  staff a register never lists, because a register names directors and nobody else.
+* Record a person from these pages the way you record anyone: the name as published,
+  the role as written, and the profile URL as `profile_url`.
+* Read at most {cap} pages on these sites in a run, and only pages about this company
+  or its named people. You are using somebody's own account; a run that opens fifty
+  profiles costs them that account.
+
+What it does not change:
+
+* **Still never guess.** A profile that merely matches a name is a wrong answer.
+* **Do not export, download, or page through lists.** No connection lists, no contact
+  exports, no search-result paging. Open the page you need and leave.
+* **Say where it came from.** Cite the page you read. A reader of this dossier may not
+  be able to open it, which is expected and is why the source tier stays low.
+* **Never record anything the operator's account can see but the public cannot**, such
+  as a private message, an email address shown only to connections, or anything behind
+  a further click marked as private to them.
+"""
+
+
+def signed_in_section(labels: list[str], cap: int) -> str:
+    """The paragraph that permits reading a connected site, or nothing."""
+    if not labels:
+        return ""
+    joined = labels[0] if len(labels) == 1 else (
+        ", ".join(labels[:-1]) + " and " + labels[-1]
+    )
+    return "\n" + _SIGNED_IN.format(labels=joined, cap=cap)
+
+
+def system_prompt(
+    engine: str,
+    signed_in: list[str] | None = None,
+    signed_in_cap: int = 12,
+) -> str:
     """The system prompt for one engine, and the cached prefix for its runs.
 
     Only "How to work" differs. The evidence, people and scope rules are shared, so
     the engines are held to identical standards and comparing them measures reach.
+
+    ``signed_in`` names the sites the operator has connected an account for. It is
+    last in the prompt so that the shared rules above it stay byte-identical whether
+    or not anything is connected, which is what keeps them cacheable.
     """
     try:
         how = _HOW_TO_WORK[engine]
@@ -453,7 +524,8 @@ def system_prompt(engine: str) -> str:
         raise ValueError(
             f"unknown engine {engine!r}; expected one of {', '.join(_HOW_TO_WORK)}"
         ) from None
-    return f"{_JOB}\n{how}\n{_field_names_section()}\n{_RULES}"
+    extra = signed_in_section(signed_in or [], signed_in_cap)
+    return f"{_JOB}\n{how}\n{_field_names_section()}\n{_RULES}{extra}"
 
 
 SYSTEM_PROMPT = system_prompt("browser")

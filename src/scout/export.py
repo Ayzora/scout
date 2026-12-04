@@ -398,7 +398,7 @@ def export_run_json(settings: Settings, run_id: int, out_path: Path) -> int:
 
 
 def _md_sources(sources: list[str]) -> str:
-    return ", ".join(f"`{s}`" for s in sources) if sources else "—"
+    return ", ".join(f"`{s}`" for s in sources) if sources else "-"
 
 
 def export_run_markdown(settings: Settings, run_id: int, out_path: Path) -> int:
@@ -483,8 +483,8 @@ def export_run_markdown(settings: Settings, run_id: int, out_path: Path) -> int:
             out += ["### People", "", "| Name | Role | Email | Phone | Profile |", "|---|---|---|---|---|"]
             for p in d["people"]:
                 out.append(
-                    f"| {p['name']} | {p['role'] or '—'} | {p['email'] or '—'} "
-                    f"| {p['phone'] or '—'} | {p['profile_url'] or '—'} |"
+                    f"| {p['name']} | {p['role'] or '-'} | {p['email'] or '-'} "
+                    f"| {p['phone'] or '-'} | {p['profile_url'] or '-'} |"
                 )
             out.append("")
 
@@ -494,14 +494,14 @@ def export_run_markdown(settings: Settings, run_id: int, out_path: Path) -> int:
                 out.append(f"- **{c['field']}**")
                 for val in c["values"]:
                     out.append(
-                        f"  - {val['value']} — {_md_sources(val['sources'])}"
+                        f"  - {val['value']}: {_md_sources(val['sources'])}"
                     )
             out.append("")
 
         if d["unknowns"]:
             out += ["### Looked for and not found", ""]
             for u in d["unknowns"]:
-                out.append(f"- **{u['field']}** — {u['reason']}")
+                out.append(f"- **{u['field']}**: {u['reason']}")
             out.append("")
 
         out += ["### Evidence", "", "| Field | Quote | Source | Read |", "|---|---|---|---|"]
@@ -706,7 +706,7 @@ def export_run_xlsx(settings: Settings, run_id: int, out_path: Path) -> int:
         if v and v["accuracy"] is not None:
             about.append(
                 (
-                    f"Sources re-checked — {d['domain']}",
+                    f"Sources re-checked: {d['domain']}",
                     f"{v['accuracy']:.0%} of quotes found on their cited page "
                     f"({v['verbatim']} verbatim, {v['paraphrase']} reworded, "
                     f"{v['not_found']} not found, {v['unreachable']} unreachable), "

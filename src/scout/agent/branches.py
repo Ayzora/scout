@@ -26,6 +26,7 @@ from scout.agent.tools import (
     build_tools,
     server_tools,
 )
+from scout.browser.connections import MAX_PAGES_PER_RUN
 from scout.browser.session import BrowserSession
 from scout.config import Settings
 from scout.db import models as m
@@ -175,6 +176,18 @@ def _finish_branch_row(settings: Settings, outcome: BranchOutcome, cost: float |
             row.cache_write_tokens = usage.cache_write_tokens
             row.web_searches = usage.web_searches
 
+
+
+def _signed_in_labels(settings: Settings) -> list[str]:
+    """Which connected sites this run may read, by their published names.
+
+    Read per run rather than cached: a session can expire between runs, and a prompt
+    that still claims an account is connected would licence reading a site the
+    operator is no longer signed in to.
+    """
+    from scout.browser import connections
+
+    return [connections.CONNECTORS[n].label for n in connections.live(settings)]
 
 
 def _search_allowance(branch_name: str, dossier: "Dossier") -> int:

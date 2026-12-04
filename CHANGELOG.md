@@ -2,6 +2,53 @@
 
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## 0.4.0 - 2026-12-04
+
+Sites Scout can be signed in to, and a quieter interface.
+
+### Connected accounts
+
+- Scout can be signed in to a site and read it as the operator. The New run page has a
+  row per connectable site with a Connect button: it opens a browser window on the
+  operator's own machine, they sign in by hand, and Scout keeps the resulting cookie.
+  The password is typed into the real site in a window they can see. Scout never sees
+  it and never stores it. `scout connect`, `scout connections` and `scout disconnect`
+  do the same from the terminal.
+- LinkedIn is the first connector, because it is where the people at a small company
+  are named. A register names directors and nobody else; a company website names
+  whoever it chooses. Everyone in between was a blank that no amount of searching
+  filled: ten company-runs produced sixteen named people and one contact route.
+- A session lasts thirty days, enforced on every read rather than displayed. Past the
+  date the cookie is not used, the robots exemption lapses, and the agent is no longer
+  told it has an account. The file is written through a temporary name and left
+  readable only by its owner, and the cookie is never sent to the browser.
+- A site whose `robots.txt` refuses every automated reader is read anyway, for a
+  connected host only. LinkedIn answers `Disallow: /` to everyone, so without this a
+  signed-in account still reads nothing. A site nobody has connected stays refused.
+- What a session licences is capped and written down: twelve pages per run, pages
+  about this company or its named people, no exports, no connection lists, no paging
+  through results, and nothing the operator's account can see that the public cannot.
+- `scout verify` re-reads signed out, on purpose. A page that needed a sign-in is
+  reported unreachable there, which is the true answer: a reader of the dossier cannot
+  open it either.
+
+### The interface says less
+
+- The trace lines report what happened instead of justifying it. "Read example.com
+  directly, without a browser" is now "Read example.com"; "Could not establish revenue,
+  and said so rather than guessing" is "No revenue found". The explanatory paragraphs
+  on the archive, verification and evidence panels were cut to a sentence each.
+- En and em dashes are gone from everything a person sees. Empty cells show a plain
+  hyphen. Two dashes remain in code that operates on them: the character map in
+  `verify.py` and the value-splitting pattern in `app.js`.
+
+### People
+
+- When a person is named with no way to reach them, the agent is told to search for
+  their profile, and to record it only where the result ties that name to this
+  company. A profile belonging to someone of the same name at another company is a
+  wrong answer rather than a partial one.
+
 ## 0.3.0 — 2026-12-02
 
 Contact information as the output, a browser that stays shut unless it is needed, and a

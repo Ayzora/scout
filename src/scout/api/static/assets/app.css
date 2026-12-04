@@ -910,3 +910,19 @@ button.quiet:hover { color: var(--accent); border-color: var(--accent); backgrou
   .viewer-url { flex-basis: 100%; order: 3; }
   :root { --space-cell: 0.8rem; }
 }
+
+/* Connected sites, on the new-run page. A row per site: what it adds, what state it
+   is in, and the one button that changes it. */
+.connect-list { margin: 0 0 1.6rem; }
+.connect-row {
+  display: flex; align-items: center; gap: 1.2rem;
+  padding: 0.8rem 0; border-bottom: 1px solid var(--rule);
+}
+.connect-main { flex: 1; min-width: 0; }
+.connect-head {
+  display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;
+  font-weight: 500;
+}
+.connect-act { flex: 0 0 auto; }
+.connect-on { font: 0.72rem/1.5 var(--mono); color: var(--ok); }
+.connect-off { font: 0.72rem/1.5 var(--mono); color: var(--ink-faint); }

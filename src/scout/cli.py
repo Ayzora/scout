@@ -265,7 +265,7 @@ def research(
             "happened to find first.\n\n"
             "Give it a direction with either:\n"
             "  [cyan]--objectives[/cyan]  what you want to learn, in your own words\n"
-            "  [cyan]--icp[/cyan]         who you are looking for, as JSON — this "
+            "  [cyan]--icp[/cyan]         who you are looking for, as JSON. This "
             "also scores each company\n\n"
             "Example:\n"
             "  scout research -d acme.com \\\n"
@@ -290,7 +290,7 @@ def research(
         icp=icp_dict,
     )
     console.print(
-        f"[bold]Run {run_id}[/bold] — {len(targets)} companies, "
+        f"[bold]Run {run_id}[/bold]: {len(targets)} companies, "
         f"{settings.engine} engine, {settings.depth} depth, "
         f"model {settings.model} at effort {settings.effort}\n"
     )
@@ -364,6 +364,102 @@ def research(
 
 
 @app.command()
+def connect(
+    site: str = typer.Argument(
+        ..., help="Which site to sign in to. `scout connections` lists them."
+    ),
+    minutes: int = typer.Option(
+        5, "--minutes", help="How long to leave the sign-in window open."
+    ),
+) -> None:
+    """Sign in to a site so Scout can read it as you.
+
+    Opens a window, you sign in by hand, and Scout keeps the resulting cookie for
+    thirty days. Your password is never typed into Scout and never stored by it.
+    """
+    from scout.browser import connections as conn
+
+    settings = load_settings()
+    if site not in conn.CONNECTORS:
+        console.print(
+            f"[red]No connector named {site!r}.[/red] "
+            f"Known: {', '.join(conn.CONNECTORS)}."
+        )
+        raise typer.Exit(code=2)
+
+    connector = conn.CONNECTORS[site]
+    console.print(
+        f"Opening {connector.label}. Sign in in the window that appears; "
+        f"this waits up to {minutes} minutes."
+    )
+    try:
+        state = conn.connect(
+            settings,
+            site,
+            timeout_s=max(60, minutes * 60),
+            on_status=lambda m: console.print(f"  [dim]{m}[/dim]"),
+        )
+    except conn.SignInTimeout as exc:
+        console.print(f"[yellow]{exc}.[/yellow] Nothing was saved.")
+        raise typer.Exit(code=1) from None
+    except RuntimeError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from None
+
+    console.print(
+        f"[green]{connector.label} connected.[/green] "
+        f"Valid for {state['days_left']} days, until {state['expires_at'][:10]}.\n"
+        f"[dim]Scout reads at most {conn.MAX_PAGES_PER_RUN} pages there per run, and "
+        f"`scout verify` re-reads signed out, so those pages report as unreachable "
+        f"there. That is correct: your reader cannot open them either.[/dim]"
+    )
+
+
+@app.command()
+def connections() -> None:
+    """Show which sites Scout is signed in to, and for how much longer."""
+    from scout.browser import connections as conn
+
+    settings = load_settings()
+    table = Table("site", "state", "expires", "what it adds")
+    for name in conn.CONNECTORS:
+        st = conn.status(settings, name)
+        if st["connected"]:
+            state = f"[green]connected[/green]"
+            expires = f"{st['days_left']} days ({st['expires_at'][:10]})"
+        elif st["expired"]:
+            state = "[yellow]expired[/yellow]"
+            expires = f"ended {st['expires_at'][:10]}"
+        else:
+            state = "[dim]not connected[/dim]"
+            expires = ""
+        table.add_row(st["label"], state, expires, st["reason"])
+    console.print(table)
+    console.print(
+        f"[dim]Sessions last {conn.SESSION_TTL_DAYS} days. "
+        f"`scout connect <site>` to sign in, `scout disconnect <site>` to forget."
+        f"[/dim]"
+    )
+
+
+@app.command()
+def disconnect(
+    site: str = typer.Argument(..., help="Which site to forget."),
+) -> None:
+    """Forget a saved session. The site still has one; this deletes Scout's copy."""
+    from scout.browser import connections as conn
+
+    settings = load_settings()
+    if site not in conn.CONNECTORS:
+        console.print(f"[red]No connector named {site!r}.[/red]")
+        raise typer.Exit(code=2)
+    if conn.forget(settings, site):
+        console.print(f"Forgot the {conn.CONNECTORS[site].label} session.")
+    else:
+        console.print(f"No {conn.CONNECTORS[site].label} session was saved.")
+
+
+@app.command()
 def registers() -> None:
     """List the company registers Scout knows, and what each one publishes."""
     from scout import jurisdictions
@@ -409,7 +505,7 @@ def serve(
         console.print(f"[yellow]{message}[/yellow]")
 
     console.print(
-        f"\n  [bold]Scout[/bold] — http://{host}:{port}\n"
+        f"\n  [bold]Scout[/bold]  http://{host}:{port}\n"
         f"  [dim]{settings.db_path}[/dim]\n"
     )
     uvicorn.run(
@@ -547,7 +643,7 @@ def verify(
     from scout.verify import Verdict, save_report, verify_run
 
     settings = load_settings()
-    console.print(f"Verifying run {run} — reopening each cited page...\n")
+    console.print(f"Verifying run {run}: reopening each cited page...\n")
 
     started = time.monotonic()
     report = verify_run(
@@ -618,8 +714,7 @@ def verify(
         )
     if counts["unreachable"]:
         console.print(
-            "[dim]Unreachable pages are not counted either way — a page that will "
-            "not load now is no evidence about the quote.[/dim]"
+            "[dim]Unreachable pages are not counted either way.[/dim]"
         )
     if counts["not_found"]:
         console.print(
@@ -696,7 +791,7 @@ def _print_profile(cr) -> None:
             continue
         label = f"[bold]{name}[/bold]" if core else name
         if not cell.filled:
-            table.add_row(label, "[dim]— missing[/dim]", "", "")
+            table.add_row(label, "[dim]missing[/dim]", "", "")
             continue
         mark = "[green]✓[/green]" if cell.corroborated else ""
         table.add_row(
@@ -738,7 +833,7 @@ def _print_qualification(qualification) -> None:
 
     colour = _TIER_COLOUR.get((qualification.tier or "").lower(), "white")
     score = (
-        f"{qualification.score:.0f}/100" if qualification.score is not None else "—"
+        f"{qualification.score:.0f}/100" if qualification.score is not None else "-"
     )
     console.print(
         f"[bold]Fit:[/bold] [{colour}]{(qualification.tier or 'unknown').upper()}"

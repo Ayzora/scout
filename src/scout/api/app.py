@@ -114,6 +114,106 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "running": _is_running(app),
         }
 
+    # ---------------------------------------------------------- connections
+    #
+    # Some of what a lead list needs is published only behind a sign-in. The operator
+    # signs in themselves, in a window they can see, and Scout keeps the cookie for
+    # thirty days. It never sees a password. See scout.browser.connections.
+
+    @app.get("/api/connections")
+    def list_connections() -> dict:
+        from scout.browser import connections as conn
+
+        live: Settings = app.state.settings
+        job = getattr(app.state, "connecting", None)
+        return {
+            "connectors": [conn.status(live, n) for n in conn.CONNECTORS],
+            "ttl_days": conn.SESSION_TTL_DAYS,
+            "max_pages_per_run": conn.MAX_PAGES_PER_RUN,
+            "connecting": job["name"] if job and job["thread"].is_alive() else None,
+            "message": job["message"] if job else None,
+        }
+
+    @app.post("/api/connections/{name}/connect")
+    def start_connect(name: str) -> dict:
+        """Open a sign-in window on this machine.
+
+        Only works where the browser can appear in front of somebody: the server runs
+        on the operator's own machine, which is the only way Scout is deployed.
+        """
+        from scout.browser import connections as conn
+
+        if name not in conn.CONNECTORS:
+            raise HTTPException(
+                status_code=404,
+                detail=f"no connector named {name!r}; "
+                f"known: {', '.join(conn.CONNECTORS)}",
+            )
+        if _is_running(app):
+            raise HTTPException(
+                status_code=409,
+                detail="a research run is in progress; signing in needs the browser",
+            )
+        job = getattr(app.state, "connecting", None)
+        if job and job["thread"].is_alive():
+            raise HTTPException(
+                status_code=409, detail=f"already signing in to {job['name']}"
+            )
+
+        live: Settings = app.state.settings
+        state: dict = {"name": name, "message": "Opening the sign-in window.",
+                       "error": None, "thread": None}
+
+        def work() -> None:
+            try:
+                conn.connect(
+                    live,
+                    name,
+                    on_status=lambda m: state.__setitem__("message", m),
+                )
+            except conn.SignInTimeout as exc:
+                state["message"] = str(exc)
+                state["error"] = "timeout"
+            except Exception as exc:  # noqa: BLE001 - reported, not raised into a thread
+                state["message"] = f"sign-in failed: {exc}"
+                state["error"] = "failed"
+
+        thread = threading.Thread(target=work, daemon=True)
+        state["thread"] = thread
+        app.state.connecting = state
+        thread.start()
+        return {"started": True, "name": name}
+
+    @app.get("/api/connections/{name}")
+    def read_connection(name: str) -> dict:
+        from scout.browser import connections as conn
+
+        if name not in conn.CONNECTORS:
+            raise HTTPException(status_code=404, detail=f"no connector named {name!r}")
+        live: Settings = app.state.settings
+        job = getattr(app.state, "connecting", None)
+        body = conn.status(live, name)
+        if job and job["name"] == name:
+            body["connecting"] = job["thread"].is_alive()
+            body["message"] = job["message"]
+            body["error"] = job["error"]
+        return body
+
+    @app.delete("/api/connections/{name}")
+    def drop_connection(name: str) -> dict:
+        """Forget a session. The site itself still has one; this drops our copy."""
+        from scout.browser import connections as conn
+
+        if name not in conn.CONNECTORS:
+            raise HTTPException(status_code=404, detail=f"no connector named {name!r}")
+        if _is_running(app):
+            raise HTTPException(
+                status_code=409,
+                detail="a research run is in progress and may be using it",
+            )
+        live: Settings = app.state.settings
+        return {"forgotten": conn.forget(live, name), **conn.status(live, name)}
+
     # ------------------------------------------------------------- settings
     #
     # The key and the model were environment variables and nothing else, which is

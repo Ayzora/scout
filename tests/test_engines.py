@@ -276,6 +276,28 @@ def test_each_engine_is_told_only_what_it_has():
     assert "JavaScript" in fetch
 
 
+def test_every_engine_is_told_to_go_and_find_a_person_a_profile():
+    """A register hands over names and no routes, which is where a lead list stalls.
+
+    The officer register is the one source guaranteed to name people and guaranteed
+    not to say how to reach any of them, and a person's profile is never linked from
+    their employer's site. So the branch has to search, and the prompt that elsewhere
+    tells it to prefer a known URL has to say so here or the instruction is dead.
+    """
+    for engine in VALID_ENGINES:
+        prompt = system_prompt(engine)
+        assert "linkedin.com/in" in prompt
+        assert "search for their profile" in prompt
+        # The tie to the employer is what separates a route from a stranger.
+        assert "ties that name to this company" in prompt
+        assert "answer rather than a partial one" in prompt
+        # And the limit that keeps it out of anybody's account.
+        assert "Never log in, and never try to" in prompt
+        # The exception has to be stated where searching is discouraged, or the
+        # cheaper instruction wins.
+        assert "Social and professional profiles" in prompt
+
+
 def test_every_engine_is_told_how_to_corroborate():
     """Corroboration was the point of the tree and it measured 2% on the first run.
 

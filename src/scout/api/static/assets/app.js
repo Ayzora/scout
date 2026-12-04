@@ -33,19 +33,19 @@ async function api(path, options) {
    hard to read: "3.4c" beside "$1.97" asks the reader to convert before they can tell
    which is bigger. One unit, and more decimals when the number is small. */
 const money = (usd) => {
-  if (usd == null) return '—';
+  if (usd == null) return '-';
   const n = Number(usd);
   const size = Math.abs(n);
   if (size === 0) return '$0.00';
   return '$' + n.toFixed(size >= 1 ? 2 : size >= 0.1 ? 3 : 4);
 };
-const secs = (n) => (n == null ? '—' : Math.round(n) + 's');
-const pct = (n) => (n == null ? '—' : Math.round(n * 100) + '%');
+const secs = (n) => (n == null ? '-' : Math.round(n) + 's');
+const pct = (n) => (n == null ? '-' : Math.round(n * 100) + '%');
 
 function when(iso) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return '-';
   return d.toLocaleString(undefined, {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
   });
@@ -147,7 +147,7 @@ async function openSettings() {
         <select id="set-model">
           ${state.models.map((m) => `
             <option value="${esc(m.id)}" ${m.current ? 'selected' : ''}>
-              ${esc(m.id)} — $${m.input_per_mtok.toFixed(2)} in / $${
+              ${esc(m.id)}: $${m.input_per_mtok.toFixed(2)} in / $${
                 m.output_per_mtok.toFixed(2)} out per million tokens
             </option>`).join('')}
         </select>
@@ -158,11 +158,10 @@ async function openSettings() {
         <label for="set-key">Anthropic API key</label>
         <input type="password" id="set-key" autocomplete="off" spellcheck="false"
           placeholder="${state.has_key
-            ? esc(state.api_key) + ' in use — type a new one to replace it'
+            ? esc(state.api_key) + ' in use. Type a new one to replace it.'
             : 'sk-ant-…'}">
-        <div class="hint">Saved to the <code>.env</code> file in the project, so the
-          command line uses it too. It is never shown again after you save it — only
-          the last four characters, so you can tell which key is in use.
+        <div class="hint">Saved to the <code>.env</code> file, so the command line
+          uses it too. After saving, only the last four characters are shown.
           ${state.has_key ? 'Leave it empty to keep the current key.' : ''}</div>
       </div>
 
@@ -295,8 +294,7 @@ function actionBar({ archived }) {
     return `
       <div class="actions actions-confirm" id="actions">
         <span class="actions-count">Delete ${what} and everything recorded under
-          ${n === 1 ? 'it' : 'them'} — every finding, quote and screenshot?
-          This cannot be undone.</span>
+          ${n === 1 ? 'it' : 'them'}? This cannot be undone.</span>
         <button type="button" class="danger" data-act="delete-confirm">Yes, delete
           ${what}</button>
         <button type="button" class="quiet" data-act="cancel">Keep ${
@@ -387,9 +385,8 @@ async function paintList({ archived }) {
   if (!runs.length) {
     view.innerHTML = archived ? `
       <div class="page-head"><h1>Archive</h1></div>
-      <p class="empty">Nothing archived. Runs you archive are kept here in full —
-      every finding, quote and screenshot — and can be put back at any time. This is
-      also the only place a run can be deleted for good.</p>`
+      <p class="empty">Nothing archived. Archived runs are kept in full and can be
+      put back at any time. This is the only place a run can be deleted for good.</p>`
     : `
       <div class="page-head"><h1>Runs</h1></div>
       <p class="empty">Nothing researched yet. Start a run and it will appear here,
@@ -403,9 +400,8 @@ async function paintList({ archived }) {
       <h1>${archived ? 'Archive' : 'Runs'}</h1>
       ${archived ? '' : '<a class="page-head-aside" href="#/archive">Archive</a>'}
     </div>
-    ${archived ? `<p class="note">Archived runs are kept whole — every finding, quote
-      and screenshot. Put one back in Runs at any time. Deleting is the only thing here
-      that cannot be undone.</p>` : ''}
+    ${archived ? `<p class="note">Archived runs are kept in full. Put one back at any
+      time. Deleting cannot be undone.</p>` : ''}
     ${actionBar({ archived })}
     ${runsTable(runs, { archived })}`;
   wireSelection(archived ? 'archive' : 'runs', repaint);
@@ -487,13 +483,10 @@ function activityPanel(run) {
    mid-run and nothing on screen claims it. */
 const browserNote = (live) => `
   <p class="note browser-note">Scout reads each page over plain HTTP first, which is
-  faster and cheaper. When a page will not render without JavaScript, or a site asks
-  for proof it is talking to a person, Scout reads it in <strong>Chrome</strong>
-  instead — offscreen, so nothing appears over what you are doing. ${live
-    ? 'When that happens the line above names the page and why, and you can watch it '
-      + 'as it reads.'
-    : 'While a run is going, the run page names the page it is reading and offers to '
-      + 'show you.'}</p>`;
+  faster and cheaper. A page that needs JavaScript, or a site that challenges the
+  request, is read in <strong>Chrome</strong> instead, offscreen. ${live
+    ? 'The line above names the page and why.'
+    : 'The run page names the page it is reading.'}</p>`;
 
 /* "Scout is using a browser — click to watch".
 
@@ -560,7 +553,7 @@ function paintRun(run) {
         <dd>${done.length}<small> / ${run.companies.length}</small></dd></div>
       <div><dt>Spent</dt><dd>${money(spend)}</dd></div>
       <div><dt>Per company</dt>
-        <dd>${done.length ? money(spend / done.length) : '—'}</dd></div>
+        <dd>${done.length ? money(spend / done.length) : '-'}</dd></div>
       <div><dt>Status</dt><dd>${statusMark(run.status)}</dd></div>
     </dl>
     ${run.icp ? `<h2 class="section">Ideal customer</h2>
@@ -584,7 +577,7 @@ function paintRun(run) {
               </div>` : ''}</td>
           <td class="num">${c.facts}</td>
           <td class="num">${c.people}</td>
-          <td class="num">${c.score != null ? Math.round(c.score) : '—'}</td>
+          <td class="num">${c.score != null ? Math.round(c.score) : '-'}</td>
           <td class="num">${secs(c.duration_s)}</td>
           <td class="num cell-cost">${money(c.cost_usd)}</td>
           <td class="right">${statusMark(c.status)}${
@@ -789,8 +782,8 @@ function branchPanel(c) {
 const TIER_NOTE = {
   1: ['sound', 'from a statutory register'],
   2: ['sound', 'published by the company itself'],
-  3: ['check', 'from a third party — not confirmed by the company or a register'],
-  4: ['check', 'from a directory or aggregator — not confirmed, and often copied'],
+  3: ['check', 'from a third party, not confirmed'],
+  4: ['check', 'from a directory, often copied'],
 };
 
 /* The one flag that overrides everything else on the row. A citation to a page
@@ -799,9 +792,8 @@ const TIER_NOTE = {
    first and in the alert colour, because a register citation nobody opened looks
    like the strongest row in the dossier and is the weakest. */
 const UNREAD_FLAG =
-  '<span class="flag flag-unread" title="This page was not opened during the run — ' +
-  'the claim came from a search result. Click the source: it may not even load.">' +
-  'page not opened</span>';
+  '<span class="flag flag-unread" title="Not opened during the run. The claim came ' +
+  'from a search result, and the page may not load.">page not opened</span>';
 
 function tierFlag(tier, { corroborated, unread } = {}) {
   if (unread) return UNREAD_FLAG;
@@ -865,9 +857,8 @@ function peoplePanel(c) {
   if (!c.people.length) {
     return `${business}
       <h2 class="section">Named people</h2>
-      <p class="empty">No named people. Scout records a person only where the company,
-      a public register or a published page names them — it never guesses an address
-      or infers a name.</p>`;
+      <p class="empty">No named people. Scout records a person only where a register
+      or a published page names them.</p>`;
   }
 
   return `${business}
@@ -907,9 +898,8 @@ function verificationCard(c) {
       <div class="audit audit-idle">
         <div class="audit-body">
           <div class="audit-head">Sources not re-checked yet</div>
-          <p class="audit-note">Scout can reopen every page cited below and check the
-          quote is still on it. No model, no API key, nothing to spend — it reads the
-          pages again and reports what it finds.</p>
+          <p class="audit-note">Scout can reopen every cited page and check the quote
+          is still there. No model or API key needed.</p>
         </div>
         <button id="verify-now" class="quiet">Re-check every source</button>
       </div>`;
@@ -945,7 +935,7 @@ function verificationCard(c) {
 
   return `
     <div class="audit audit-${grade}">
-      <div class="audit-score">${pct0 == null ? '—' : pct0 + '<small>%</small>'}</div>
+      <div class="audit-score">${pct0 == null ? '-' : pct0 + '<small>%</small>'}</div>
       <div class="audit-body">
         <div class="audit-head">${basis}</div>
         <p class="audit-note">
@@ -955,10 +945,8 @@ function verificationCard(c) {
         </p>
         ${v.unreachable ? `
           <p class="audit-caveat"><strong>${v.unreachable} of ${total} sources could
-          not be re-read at all.</strong> Those pages would not load for Scout today —
-          a site that has started refusing automated readers, or a page that has moved.
-          They count neither way, so the figure above is not a verdict on them. Anyone
-          you send this to will hit the same wall.</p>` : ''}
+          not be re-read at all.</strong> They count neither way, so the figure above
+          says nothing about them.</p>` : ''}
         ${some(v.failures, 'Not found on the cited page')}
         ${some(v.unreachable_rows, 'Would not load when re-checked')}
       </div>
@@ -995,10 +983,9 @@ function evidencePanel(c) {
 
   return `${verificationCard(c)}
     ${unread ? `<div class="notice bad">${unread} citation${unread === 1 ? '' : 's'}
-      point at a page this run never opened — the claim came from a search result
-      instead. They are marked <strong>not opened</strong> below. Scout records that
-      rather than hiding it, because a source that will not load is worse than no
-      source at all.</div>` : ''}
+      point at a page this run never opened. The claim came from a search result, and
+      ${unread === 1 ? 'it is' : 'they are'} marked <strong>not opened</strong>
+      below.</div>` : ''}
     <p class="note">Every claim, with the sentence it came from and every page that
     supports it.</p>
     <table><thead><tr><th>Field</th><th>Value and quote</th>
@@ -1014,7 +1001,7 @@ async function tracePanel(c, panel) {
     <p class="note">
       ${reads.length} page${reads.length === 1 ? '' : 's'} read,
       ${escalated.length} of which needed a real browser. The rest answered over plain
-      HTTP, which is faster and costs less — the page decides, not a rule about the host.
+      HTTP, which is faster and cheaper.
     </p>
     <div class="trace">${steps.map((s) => `
       <div class="trace-step" data-kind="${esc(s.narration?.kind || 'other')}">
@@ -1044,6 +1031,90 @@ function applyKeyGate() {
   if (notice) notice.innerHTML = ok ? '' : KEY_NOTICE;
 }
 
+/* Sites the operator has signed in to.
+
+   A company register names directors and nobody else, and a small company's website
+   names whoever it feels like. The people in between are on LinkedIn, so a run with
+   no session reports a blank for most of a lead list. Connecting is the operator's
+   decision, made in a window they can see, and it is their account that carries the
+   consequence -- so the panel says what it costs as plainly as what it adds. */
+async function paintConnections() {
+  const slot = $('#connections');
+  if (!slot) return;
+  let state;
+  try { state = await api('/api/connections'); } catch { slot.innerHTML = ''; return; }
+
+  slot.innerHTML = `<div class="connect-list">${state.connectors.map((c) => {
+    const busy = state.connecting === c.name;
+    let line;
+    if (busy) line = `<span class="tag">${esc(state.message || 'signing in...')}</span>`;
+    else if (c.connected) {
+      line = `<span class="connect-on">connected</span>
+        <span class="tag">${c.days_left} day${c.days_left === 1 ? '' : 's'} left,
+        to ${esc((c.expires_at || '').slice(0, 10))}</span>`;
+    } else if (c.expired) {
+      line = `<span class="connect-off">session expired</span>
+        <span class="tag">ended ${esc((c.expires_at || '').slice(0, 10))}</span>`;
+    } else {
+      line = `<span class="connect-off">not connected</span>`;
+    }
+    return `
+      <div class="connect-row" data-name="${esc(c.name)}">
+        <div class="connect-main">
+          <div class="connect-head">${esc(c.label)} ${line}</div>
+          <div class="hint">${esc(c.reason)}</div>
+        </div>
+        <div class="connect-act">
+          ${c.connected
+            ? `<button type="button" class="quiet" data-act="disconnect">Disconnect</button>`
+            : `<button type="button" data-act="connect" ${busy ? 'disabled' : ''}>${
+                busy ? 'Waiting...' : (c.expired ? 'Sign in again' : 'Connect')}</button>`}
+        </div>
+      </div>`;
+  }).join('')}
+    <p class="hint">A sign-in window opens on this machine and you sign in yourself.
+    Scout never sees your password. Sessions last ${state.ttl_days} days, and a run
+    reads at most ${state.max_pages_per_run} pages on a connected site. Pages that
+    needed a sign-in cannot be reopened by anyone you send the results to, so
+    <code>verify</code> reports them as unreachable.</p>
+  </div>`;
+
+  slot.querySelectorAll('button[data-act]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const name = button.closest('.connect-row').dataset.name;
+      const act = button.dataset.act;
+      button.disabled = true;
+      try {
+        if (act === 'connect') {
+          await api(`/api/connections/${name}/connect`, { method: 'POST' });
+          watchConnect(name);
+        } else {
+          await api(`/api/connections/${name}`, { method: 'DELETE' });
+        }
+      } catch (err) {
+        slot.insertAdjacentHTML('afterbegin',
+          `<div class="notice bad">${esc(err.message || 'that did not work')}</div>`);
+      }
+      paintConnections();
+    });
+  });
+}
+
+/* While a sign-in window is open, the server is the only thing that knows whether
+   anybody has finished typing. Polled rather than streamed: it is one small request
+   every second or two, for at most a few minutes, and only while a window is open. */
+function watchConnect(name) {
+  const started = Date.now();
+  const tick = async () => {
+    let state;
+    try { state = await api(`/api/connections/${name}`); } catch { return; }
+    paintConnections();
+    const waiting = state.connecting && Date.now() - started < 6 * 60 * 1000;
+    if (waiting) setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 1500);
+}
+
 function newRunView() {
   markNav('new');
   closeLive();
@@ -1057,6 +1128,7 @@ function newRunView() {
     companies an hour, unattended.</p>
     ${browserNote(false)}
     <div id="key-notice">${document.body.dataset.key === 'no' ? KEY_NOTICE : ''}</div>
+    <div id="connections"></div>
     <form class="form" id="run-form">
       <div class="field">
         <label for="domains">Domains</label>
@@ -1075,16 +1147,15 @@ function newRunView() {
         <textarea id="icp" rows="4"
           placeholder='{"sector": "UK construction supply", "size": "10 or more staff", "buying_signal": "won a contract recently"}'></textarea>
         <div class="hint">
-          Your ideal customer, as a list of what matters to you. Each company is scored
-          out of 100 against it and told you which of these it matched and which it
-          missed — so this is what turns a description into a verdict.
+          Your ideal customer, as a list of what matters to you. Each company is
+          scored out of 100 against it, and told which of these it matched and missed.
           <button type="button" class="link-button" id="icp-example">Fill in an
           example</button>
           <details>
             <summary>How to write it</summary>
             One line per thing you care about, inside a pair of curly brackets:
             <code>{</code> to open and <code>}</code> to close. Each line is a short
-            label, then a colon, then what you want — both in double quotes — and a
+            label, then a colon, then what you want, both in double quotes, with a
             comma after every line except the last:
             <pre>{
   "sector": "UK construction supply",
@@ -1102,10 +1173,9 @@ function newRunView() {
         <label for="fields">What to collect</label>
         <input type="text" id="fields"
           placeholder="names, emails, phone numbers, who owns it">
-        <p class="hint">Left empty you get the profile and how to reach them. Otherwise
-          say it however you like — either field names
-          (<code>contact_email, contact_phone, ownership</code>) or plain English, which
-          is added to what you asked for above.</p>
+        <p class="hint">Left empty you get the profile and how to reach them.
+          Otherwise give field names (<code>contact_email, contact_phone,
+          ownership</code>) or plain English, which is added to the objectives.</p>
       </div>
       <div class="field">
         <label for="country">Where is it registered?</label>
@@ -1113,15 +1183,15 @@ function newRunView() {
           <option value="">work it out from the domain</option>
         </select>
         <div class="hint" id="country-hint">Which company register to ask. Worked out
-          from the domain unless you say — which is right more often than any fixed
-          default, and wrong for a .com company that is not American.</div>
+          from the domain unless you say. Worth setting for a .com company outside the
+          United States.</div>
       </div>
       <div class="field">
         <label for="depth">Depth</label>
         <select id="depth">
-          <option value="shallow">shallow — one pass</option>
-          <option value="standard" selected>standard — four areas, researched separately</option>
-          <option value="deep">deep — every area, plus follow-ups on what it finds</option>
+          <option value="shallow">shallow: one pass</option>
+          <option value="standard" selected>standard: four areas, researched separately</option>
+          <option value="deep">deep: every area, plus follow-ups</option>
         </select>
         <div class="hint">Depth is a count of separate conversations, not a bigger budget
           for one. That is why it costs about what you would expect.</div>
@@ -1145,7 +1215,7 @@ function newRunView() {
       option.value = c.code;
       // What the register is called matters more than the country: it is the thing
       // the run will actually be reading.
-      option.textContent = `${c.country} — ${c.register}`;
+      option.textContent = `${c.country}: ${c.register}`;
       if (health.country === c.code) option.selected = true;
       select.append(option);
     }
@@ -1164,6 +1234,8 @@ function newRunView() {
           + " company's own pages rather than a filing.";
     });
   }).catch(() => { /* the form still works without the hint */ });
+
+  paintConnections();
 
   $('#icp-example').addEventListener('click', () => {
     // Typing well-formed JSON from a standing start is the step that stops people, so
@@ -1187,7 +1259,7 @@ function newRunView() {
       try { icp = JSON.parse(raw); } catch (err) {
         error.innerHTML = `<div class="notice bad">The ideal customer is not quite
           valid JSON, so nothing has been started. Check the curly brackets, the double
-          quotes and the commas — there is a comma after every line except the last.
+          quotes and the commas.
           <br><span class="tag">${esc(err.message)}</span></div>`;
         return;
       }

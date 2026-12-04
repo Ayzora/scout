@@ -391,7 +391,7 @@ def build_tools(
             )
             if truncated:
                 text += (
-                    "\n\n[truncated — open a more specific page if you need the rest]"
+                    "\n\n[truncated. Open a more specific page if you need the rest]"
                 )
             recorder.log_step(
                 step_type="tool_result",
@@ -737,8 +737,11 @@ def build_tools(
             seniority: Optional grouping such as founder, executive, or department head.
             email: A work email address, only if that page publishes it.
             phone: A work or switchboard number, only if that page publishes it.
-            profile_url: Their public professional profile, where a page you read
-                links it -- a LinkedIn profile, a staff page, a register entry.
+            profile_url: Their public professional profile: a LinkedIn profile, a
+                staff page, a register entry. Either a page you read links it, or a
+                search result named this person at this company and gave the URL.
+                Never a profile you reached by logging in, and never one that merely
+                matches the name.
         """
         contact = {
             k: v

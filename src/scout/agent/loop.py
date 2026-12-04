@@ -50,11 +50,15 @@ def _browser_for(settings: Settings, shot_dir: Path) -> Iterator[BrowserSession 
     if settings.engine not in ("browser", "browser_toolset"):
         yield None
         return
+    from scout.browser import connections
+
     with BrowserSession(
         screenshot_dir=shot_dir,
         headed=settings.headed,
         timeout_ms=settings.page_timeout_ms,
         respect_robots=settings.respect_robots,
+        storage_state=connections.merged_state(settings),
+        robots_exempt=connections.exempt_hosts(settings),
     ) as browser:
         yield browser
 

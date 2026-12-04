@@ -22,7 +22,7 @@ ESCALATION_REASONS = [
      "JavaScript", "JavaScript"),
     ("the page is a single-page-app container with only 950 characters in it, so most "
      "of it is still to render", "JavaScript"),
-    ("the response looks like a bot challenge ('just a moment')", "talking to a person"),
+    ("the response looks like a bot challenge ('just a moment')", "challenged"),
     ("plain fetch failed (URLError: no route)", "refused"),
     ("plain fetch returned 403", "refused"),
 ]
@@ -73,11 +73,13 @@ def test_every_recorded_reason_becomes_plain_words(reason, expected):
     assert "0.011" not in said["text"] and "HTML" not in said["text"]
 
 
-def test_reading_without_a_browser_says_that_it_did_not_need_one():
-    """The counterpart claim, and the one that makes the cost story legible."""
+def test_a_plain_read_is_not_described_as_a_browser_step():
+    """The counterpart claim, and the one that makes the cost story legible: a read
+    with no browser is a different kind, so the interface styles it differently."""
     said = describe(_step("open_page", url="https://example.co/about"))
     assert said["kind"] == "read"
-    assert "without a browser" in said["text"]
+    assert "Chrome" not in said["text"]
+    assert "example.co/about" in said["text"]
 
 
 # ------------------------------------------------------------------- the rest
@@ -112,7 +114,7 @@ def test_an_honest_blank_is_described_as_a_result_not_a_failure():
     said = describe(_step("mark_unknown", input={"field": "revenue",
                                                  "reason": "not in the filings"}))
     assert said["kind"] == "blank"
-    assert "rather than guessing" in said["text"]
+    assert "revenue" in said["text"]
 
 
 def test_a_robots_refusal_reads_as_a_decision_rather_than_an_error():
@@ -152,4 +154,5 @@ def test_every_kind_is_one_the_stylesheet_knows_about():
 def test_a_company_with_no_steps_yet_is_not_described_as_idle():
     """The planning call takes a few seconds and touches no page. A blank line there
     is the single most alarming thing a run can show."""
-    assert "researching" in phase("running")["text"]
+    assert phase("running")["text"]
+    assert phase("running")["kind"] == "plan"

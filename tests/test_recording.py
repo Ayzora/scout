@@ -243,6 +243,30 @@ def test_person_requires_published_source_and_stores_contact(ctx, fixture_site):
         assert len(person.evidence) == 1
 
 
+def test_a_profile_url_is_stored_as_a_way_to_reach_someone(ctx, fixture_site):
+    """A name from a register is half a result; the profile is what makes it a lead.
+
+    Stored under the same ``contact`` key as an email and a phone, because that is
+    what the exports and the dashboard read to decide whether a person is reachable.
+    """
+    settings, recorder, tools, cr_id = ctx
+    _call(tools, "browser_goto", url=f"{fixture_site}/about.html")
+    _call(
+        tools,
+        "record_person",
+        name="Priya Raman",
+        role="Chief Executive Officer",
+        profile_url="https://uk.linkedin.com/in/priya-raman-northwind",
+        evidence_url=f"{fixture_site}/about.html",
+        evidence_quote="Priya Raman, Chief Executive Officer",
+    )
+    with session_scope(settings) as s:
+        person = s.query(m.Person).one()
+    assert person.contact == {
+        "profile": "https://uk.linkedin.com/in/priya-raman-northwind"
+    }
+
+
 def test_step_limit_stops_the_agent(ctx, fixture_site):
     settings, recorder, tools, cr_id = ctx
     recorder._seq = settings.max_steps  # pretend we have used the budget

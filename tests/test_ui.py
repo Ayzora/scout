@@ -414,7 +414,7 @@ def test_the_browser_is_explained_and_does_not_take_the_screen(page):
     _visit(page, f"/runs/{page.live_id}")
     note = page.locator(".browser-note").inner_text()
     assert "offscreen" in note
-    assert "nothing appears over what you are doing" in note
+    assert "Chrome" in note
 
 
 def test_the_live_panel_marks_the_browser_step_differently(page):
@@ -482,7 +482,7 @@ def test_a_partial_selection_is_shown_as_partial(page):
 def test_the_archive_says_that_nothing_has_been_thrown_away(page):
     _visit(page, "/archive")
     text = page.inner_text("#view").lower()
-    assert "kept whole" in text
+    assert "kept in full" in text
     assert "put one back" in text
     assert not page.problems, page.problems
 

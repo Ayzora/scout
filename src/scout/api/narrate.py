@@ -91,12 +91,12 @@ def _reason(step: dict) -> str:
     data = step.get("input") if isinstance(step.get("input"), dict) else {}
     raw = (step.get("reason") or (data or {}).get("reason") or "").lower()
     if "challenge" in raw:
-        return "the site asked for proof it was talking to a person"
+        return "the site challenged the request"
     if "failed" in raw or "returned 4" in raw or "returned 5" in raw:
-        return "the plain request was refused"
+        return "the request was refused"
     if "still to render" in raw or "client-side" in raw or "renders itself" in raw:
-        return "the page is empty until its JavaScript runs"
-    return "the plain request did not come back readable"
+        return "the page needs JavaScript"
+    return "the response was not readable"
 
 
 def describe(step: dict) -> dict:
@@ -117,50 +117,50 @@ def describe(step: dict) -> dict:
                 if data.get("browser_launched")
                 else f"Read {_page(url)} in Chrome"
             )
-            return {"kind": "browser", "text": f"{text} — {_reason(step)}."}
+            return {"kind": "browser", "text": f"{text}: {_reason(step)}."}
         if (step.get("output") or "").startswith("Navigation refused"):
             return {
                 "kind": "problem",
-                "text": f"Left {host(url) or 'a page'} alone — its robots.txt says not to.",
+                "text": f"Skipped {host(url) or 'a page'}: robots.txt disallows it.",
             }
-        return {"kind": "read", "text": f"Read {_page(url)} directly, without a browser."}
+        return {"kind": "read", "text": f"Read {_page(url)}."}
 
     if tool == "browser_goto":
-        verb = "Opened a Chrome window on" if data.get("browser_launched") else "Opened"
-        return {
-            "kind": "browser",
-            "text": f"{verb} {_page(url)} in Chrome, to work with the page itself.",
-        }
+        text = (
+            f"Opened a Chrome window on {_page(url)}."
+            if data.get("browser_launched")
+            else f"Opened {_page(url)} in Chrome."
+        )
+        return {"kind": "browser", "text": text}
     if tool == "browser_snapshot":
-        return {"kind": "browser", "text": f"Re-read {_page(url)} in Chrome."}
+        return {"kind": "browser", "text": f"Re-read {_page(url)}."}
     if tool == "browser_click":
-        return {"kind": "browser", "text": f"Clicked through to {_page(url)} in Chrome."}
+        return {"kind": "browser", "text": f"Clicked through to {_page(url)}."}
     if tool == "browser_type":
         return {"kind": "browser", "text": f"Typed into a box on {_page(url)}."}
     if tool == "browser_scroll":
         return {"kind": "browser", "text": f"Scrolled down {_page(url)}."}
     if tool == "browser_back":
-        return {"kind": "browser", "text": "Went back to the previous page."}
+        return {"kind": "browser", "text": "Went back."}
     if tool == "browser_find_links":
         return {
             "kind": "browser",
-            "text": f"Looked at what {host(url) or 'the site'} links to, "
-                    "rather than guessing addresses.",
+            "text": f"Read the links on {host(url) or 'the site'}.",
         }
 
     if tool == "lookup_registry":
         name = data.get("name")
         return {
             "kind": "register",
-            "text": f"Asked the company register about “{name}”." if name
-                    else "Asked the company register.",
+            "text": f"Searched the register for “{name}”." if name
+                    else "Searched the register.",
         }
     if tool == "lookup_officers":
         number = data.get("company_number")
         return {
             "kind": "register",
             "text": (
-                f"Asked the register who the directors of company {number} are."
+                f"Asked the register for company {number} directors."
                 if number else "Asked the register for the directors."
             ),
         }
@@ -198,18 +198,18 @@ def describe(step: dict) -> dict:
         field = data.get("field") or "a field"
         return {
             "kind": "blank",
-            "text": f"Could not establish {field}, and said so rather than guessing.",
+            "text": f"No {field} found.",
         }
 
     if tool == "note_followup":
         entity = data.get("entity") or "another company"
         return {
             "kind": "other",
-            "text": f"Flagged {entity} as worth a look of its own.",
+            "text": f"Flagged {entity} for later.",
         }
 
     if tool == "finish_research":
-        return {"kind": "finish", "text": "Finished this line of research."}
+        return {"kind": "finish", "text": "Finished this branch."}
 
     if step.get("type") == "error":
         return {"kind": "problem", "text": step.get("output") or "Something went wrong."}
@@ -225,11 +225,11 @@ PHASES = {
     "pending": {"kind": "plan", "text": "Queued."},
     "running": {
         "kind": "plan",
-        "text": "Deciding what is worth researching about this company.",
+        "text": "Planning what to research.",
     },
     "done": {"kind": "finish", "text": "Finished."},
     "failed": {"kind": "problem", "text": "Stopped before finishing."},
-    "blocked": {"kind": "problem", "text": "The site refused access, which was recorded."},
+    "blocked": {"kind": "problem", "text": "The site refused access."},
 }
 
 

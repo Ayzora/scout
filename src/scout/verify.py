@@ -412,6 +412,11 @@ def verify_run(
             # Verification re-reads pages the run already read. Holding it to a
             # stricter rule than the run would report its own evidence unreachable.
             respect_robots=settings.respect_robots,
+            # Signed out on purpose, and no robots exemption: this answers "could a
+            # reader of this dossier open the page?", so it has to ask as a reader
+            # and not as the account the run was signed in to. A page that needed a
+            # sign-in is reported unreachable, which is the true answer.
+            storage_state=None,
         ) as browser:
             run_with(browser)
 
