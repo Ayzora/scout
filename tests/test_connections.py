@@ -236,3 +236,42 @@ def test_the_key_itself_is_never_in_what_the_dashboard_is_sent(client, settings)
     body = client.get("/api/connections").text
     assert "not-a-real-cookie" not in body
     assert "li_at" not in body
+
+
+def test_the_people_brief_is_told_to_go_and_look(settings):
+    """Permission in the system prompt changed nothing on a real run.
+
+    The brief is an ordered list of places to look, and a site that is not on the
+    list does not get visited however allowed it is: a signed-in run read the
+    company's own site and the register, exactly as the signed-out run had, and
+    never opened LinkedIn once. So the step lives in the brief.
+    """
+    from scout.agent.branches import build_branch_brief
+    from scout.agent.plan import BranchName, BranchPlan
+
+    def brief(area: str, signed_in):
+        plan = BranchPlan(
+            name=area, question="Who runs it?", priority=1, rationale="because"
+        )
+        return build_branch_brief(
+            domain="example.co",
+            name=None,
+            branch=plan,
+            requested_fields=[],
+            icp=None,
+            allow_followups=False,
+            signed_in=signed_in,
+        )
+
+    told = brief(BranchName.PEOPLE.value, ["LinkedIn"])
+    assert "## Also do this" in told
+    assert "the list of people who give this company as their employer" in told
+    assert "`profile_url`" in told
+    # The guard travels with the instruction.
+    assert "Same name at another company is a wrong answer" in told
+    assert "do not page through search results or export anything" in told
+
+    # Nothing connected, nothing said.
+    assert "## Also do this" not in brief(BranchName.PEOPLE.value, None)
+    # And it belongs to the branch whose job this is, not to every branch.
+    assert "## Also do this" not in brief(BranchName.IDENTITY.value, ["LinkedIn"])

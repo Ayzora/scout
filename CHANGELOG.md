@@ -28,12 +28,22 @@ Sites Scout can be signed in to, and a quieter interface.
 - What a session licences is capped and written down: twelve pages per run, pages
   about this company or its named people, no exports, no connection lists, no paging
   through results, and nothing the operator's account can see that the public cannot.
+- The instruction to go and look lives in the people branch's brief, not only in the
+  system prompt. Permission alone changed nothing: a signed-in run read the company's
+  own site and the register, exactly as the signed-out run had, and never opened
+  LinkedIn once. The brief is an ordered list of places to look, and a site that is
+  not on the list is not visited however allowed it is. With the step on the list, the
+  same company came back with a director's job title and a profile to reach her
+  through, where the register had given a name and nothing else.
 - `scout verify` re-reads signed out, on purpose. A page that needed a sign-in is
   reported unreachable there, which is the true answer: a reader of the dossier cannot
   open it either.
 
 ### The interface says less
 
+- The New run page explains itself without naming a protocol. "Scout reads each page
+  over plain HTTP first" is now "Most pages Scout can read straight away", and the
+  rest of that note lost its engineering.
 - The trace lines report what happened instead of justifying it. "Read example.com
   directly, without a browser" is now "Read example.com"; "Could not establish revenue,
   and said so rather than guessing" is "No revenue found". The explanatory paragraphs

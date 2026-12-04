@@ -46,6 +46,33 @@ class BranchOutcome:
     followups: list[dict] = field(default_factory=list)
 
 
+def _people_signed_in_step(labels: list[str]) -> str:
+    """The one instruction that makes a connected account worth having.
+
+    Granting permission in the system prompt did not change what a run did: the brief
+    above is an ordered list of places to look, and a site that is not on the list
+    does not get visited however allowed it is. So the step is written into the list.
+    """
+    joined = labels[0] if len(labels) == 1 else (
+        ", ".join(labels[:-1]) + " and " + labels[-1]
+    )
+    return (
+        f"## Also do this, because the operator is signed in to {joined}\n"
+        "A company register names directors and nobody else, and most small companies "
+        "publish no route to any of them. When you have a name with no way to reach "
+        f"it, go to {joined} and look, rather than stopping at the blank:\n"
+        f"1. Open the company's own page on {joined} and read the list of people who "
+        "give this company as their employer. That page names the staff no register "
+        "lists.\n"
+        "2. For a person you already have a name for, open their profile and record "
+        "it as `profile_url` on that person.\n"
+        "Record someone from these pages only where the page ties them to this "
+        "company. Same name at another company is a wrong answer, not a near miss. "
+        "Keep to the page limit in your instructions, and do not page through search "
+        "results or export anything."
+    )
+
+
 def build_branch_brief(
     *,
     domain: str,
@@ -55,6 +82,7 @@ def build_branch_brief(
     icp: dict | None,
     allow_followups: bool,
     dossier: "Dossier | None" = None,
+    signed_in: list[str] | None = None,
 ) -> str:
     """The user message for one branch.
 
@@ -74,6 +102,9 @@ def build_branch_brief(
         BRANCH_BRIEFS[area],
         "",
     ]
+
+    if area is BranchName.PEOPLE and signed_in:
+        lines += [_people_signed_in_step(signed_in), ""]
 
     if requested_fields:
         lines += [
@@ -252,6 +283,7 @@ def run_branch(
         icp=icp,
         allow_followups=settings.depth_profile.max_children > 0 and depth == 1,
         dossier=dossier,
+        signed_in=_signed_in_labels(settings),
     )
 
     status = m.Status.DONE.value

@@ -413,8 +413,8 @@ def test_the_browser_is_explained_and_does_not_take_the_screen(page):
     """
     _visit(page, f"/runs/{page.live_id}")
     note = page.locator(".browser-note").inner_text()
-    assert "offscreen" in note
-    assert "Chrome" in note
+    assert "out of sight" in note
+    assert "Nothing appears on your screen" in note
 
 
 def test_the_live_panel_marks_the_browser_step_differently(page):
@@ -446,7 +446,7 @@ def test_the_trace_reads_as_sentences_rather_than_tool_names(page):
 
 def test_the_new_run_form_warns_about_the_browser_before_you_start(page):
     _visit(page, "/new")
-    assert "offscreen" in page.locator(".browser-note").inner_text()
+    assert "out of sight" in page.locator(".browser-note").inner_text()
 
 
 # --------------------------------------------------------------- the archive

@@ -482,11 +482,11 @@ function activityPanel(run) {
    thing about Scout is not that it is slow, it is that a Chrome window appears
    mid-run and nothing on screen claims it. */
 const browserNote = (live) => `
-  <p class="note browser-note">Scout reads each page over plain HTTP first, which is
-  faster and cheaper. A page that needs JavaScript, or a site that challenges the
-  request, is read in <strong>Chrome</strong> instead, offscreen. ${live
-    ? 'The line above names the page and why.'
-    : 'The run page names the page it is reading.'}</p>`;
+  <p class="note browser-note">Most pages Scout can read straight away. A few only
+  work in a real browser, so it opens one <strong>out of sight</strong>. Nothing
+  appears on your screen. ${live
+    ? 'The line above shows which page it is on.'
+    : 'While a run is going, the run page shows which page it is on.'}</p>`;
 
 /* "Scout is using a browser — click to watch".
 
@@ -1122,10 +1122,10 @@ function newRunView() {
   const noKey = document.body.dataset.key !== 'yes';
   view.innerHTML = `
     <div class="page-head"><h1>New run</h1></div>
-    <p class="lede">Scout researches each company in four short conversations, records
-    what it finds with the page it came from, and scores the company against what you
-    are looking for. About two minutes and four cents each, so roughly thirty
-    companies an hour, unattended.</p>
+    <p class="lede">Scout looks into each company and writes down what it finds, with
+    a link to the page behind every answer. It scores each one against what you are
+    looking for. About two minutes and four cents a company, so you can start a long
+    list and walk away.</p>
     ${browserNote(false)}
     <div id="key-notice">${document.body.dataset.key === 'no' ? KEY_NOTICE : ''}</div>
     <div id="connections"></div>
