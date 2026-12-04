@@ -209,6 +209,21 @@ def _finish_branch_row(settings: Settings, outcome: BranchOutcome, cost: float |
 
 
 
+def _system_prompt_for(settings: Settings) -> str:
+    """The system prompt this run should get, connected accounts included.
+
+    A function rather than a call written out at the one place it is used, because
+    that call reverted once without anything noticing: the prompt builder was
+    correct and well tested, and the branch was quietly sending the plain prompt,
+    so a signed-in run never received the limits that go with a session.
+    """
+    return system_prompt(
+        settings.engine,
+        signed_in=_signed_in_labels(settings),
+        signed_in_cap=MAX_PAGES_PER_RUN,
+    )
+
+
 def _signed_in_labels(settings: Settings) -> list[str]:
     """Which connected sites this run may read, by their published names.
 
@@ -296,7 +311,7 @@ def run_branch(
             system=[
                 {
                     "type": "text",
-                    "text": system_prompt(settings.engine),
+                    "text": _system_prompt_for(settings),
                     "cache_control": {"type": "ephemeral"},
                 }
             ],

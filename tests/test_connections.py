@@ -13,6 +13,7 @@ examples; nothing in this file talks to a real site.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -86,6 +87,14 @@ def test_a_session_past_its_date_is_not_used(settings):
     assert state["expired"] is True
 
 
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason=(
+        "Windows has no POSIX mode bits: os.chmod there only toggles the read-only "
+        "flag, so 0o600 cannot be asserted. Access is governed by the ACL the file "
+        "inherits from its folder instead, which this cannot read."
+    ),
+)
 def test_the_session_file_is_not_readable_by_everyone(settings):
     """It is a live login to somebody's account."""
     conn.save(settings, "linkedin", STATE)
@@ -275,3 +284,21 @@ def test_the_people_brief_is_told_to_go_and_look(settings):
     assert "## Also do this" not in brief(BranchName.PEOPLE.value, None)
     # And it belongs to the branch whose job this is, not to every branch.
     assert "## Also do this" not in brief(BranchName.IDENTITY.value, ["LinkedIn"])
+
+
+def test_a_signed_in_run_is_actually_sent_the_limits(settings):
+    """The branch has to send the prompt that carries them, not the plain one.
+
+    This reverted once in an unwritten patch: the prompt builder kept its tests and
+    went on passing, while the branch sent the prompt without the section, so a run
+    with a live session got the permission from its brief and none of the caps.
+    """
+    from scout.agent.branches import _system_prompt_for
+
+    assert "Sites you are signed in to" not in _system_prompt_for(settings)
+
+    conn.save(settings, "linkedin", STATE)
+    prompt = _system_prompt_for(settings)
+    assert "Sites you are signed in to" in prompt
+    assert "LinkedIn" in prompt
+    assert f"at most {conn.MAX_PAGES_PER_RUN} pages" in prompt

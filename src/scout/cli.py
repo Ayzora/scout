@@ -425,7 +425,7 @@ def connections() -> None:
     for name in conn.CONNECTORS:
         st = conn.status(settings, name)
         if st["connected"]:
-            state = f"[green]connected[/green]"
+            state = "[green]connected[/green]"
             expires = f"{st['days_left']} days ({st['expires_at'][:10]})"
         elif st["expired"]:
             state = "[yellow]expired[/yellow]"

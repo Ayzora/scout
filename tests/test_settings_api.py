@@ -8,6 +8,7 @@ that matter: the key is never handed back, and a bad value changes nothing.
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 
 import pytest
@@ -136,6 +137,14 @@ def test_a_commented_out_setting_is_not_treated_as_the_live_one(tmp_path):
     assert "SCOUT_MODEL=claude-haiku-5-5" in text
 
 
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason=(
+        "Windows has no POSIX mode bits: os.chmod there only toggles the read-only "
+        "flag, so 0o600 cannot be asserted. Access is governed by the ACL the file "
+        "inherits from its folder instead, which this cannot read."
+    ),
+)
 def test_the_env_file_is_not_readable_by_everyone(tmp_path):
     """It holds a key that bills a real account."""
     env = tmp_path / ".env"

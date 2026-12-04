@@ -572,7 +572,6 @@ def export_run_xlsx(settings: Settings, run_id: int, out_path: Path) -> int:
     """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
-    from openpyxl.utils import get_column_letter
 
     meta, dossiers = _run_dossiers(settings, run_id)
     wb = Workbook()
