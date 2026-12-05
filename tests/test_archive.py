@@ -18,7 +18,7 @@ from scout.api.app import create_app
 from scout.api import queries
 from scout.config import load_settings
 from scout.db import models as m
-from scout.db.runs import archive_runs, delete_runs, restore_runs
+from scout.db.runs import archive_runs, delete_runs, reset_runs, restore_runs
 from scout.db.session import init_db, reset_engine, session_scope
 
 
@@ -69,6 +69,7 @@ def _counts(settings):
     with session_scope(settings) as s:
         return {
             "runs": s.query(m.Run).count(),
+            "companies": s.query(m.Company).count(),
             "company_runs": s.query(m.CompanyRun).count(),
             "findings": s.query(m.Finding).count(),
             "evidence": s.query(m.Evidence).count(),
@@ -149,6 +150,10 @@ def test_deleting_an_archived_run_takes_the_whole_tree_with_it(db):
     assert _counts(db) == {
         "runs": 0, "company_runs": 0, "findings": 0, "evidence": 0,
         "people": 0, "steps": 0, "branches": 0, "reviews": 0,
+        # The company is deliberately left: it is keyed by domain and reused by later
+        # runs, so deleting one run must not take the identity other runs point at.
+        # A reset is the operation that clears these up.
+        "companies": 1,
     }
 
 
@@ -233,3 +238,55 @@ def test_the_api_says_which_run_does_not_exist(db):
 def test_an_empty_selection_is_a_bad_request_rather_than_a_silent_success(db):
     with TestClient(create_app(db)) as client:
         assert client.post("/api/runs/delete", json={"run_ids": []}).status_code == 400
+
+
+# ------------------------------------------------------------ resetting the totals
+
+def test_a_reset_clears_every_run_archived_or_not(db):
+    """The point of the button is the counters, and archiving first to get at it
+    would defeat it: picking every run by hand is the chore being removed."""
+    kept_out_of_the_archive = _run(db, domain="one.example")
+    archived = _run(db, domain="two.example")
+    archive_runs(db, [archived])
+
+    out = reset_runs(db)
+
+    assert sorted(out.deleted if hasattr(out, "deleted") else out.runs) == sorted(
+        [kept_out_of_the_archive, archived]
+    )
+    assert _counts(db)["runs"] == 0
+
+
+def test_a_reset_takes_the_companies_with_it(db):
+    """Companies outlive the runs that found them, so cascading from runs alone
+    leaves the identities standing and the company count unchanged after a reset
+    that said it cleared everything."""
+    _run(db, domain="one.example")
+    assert _counts(db)["companies"] == 1
+
+    out = reset_runs(db)
+
+    assert out.companies == 1
+    assert _counts(db)["companies"] == 0
+
+
+def test_a_reset_will_not_touch_a_run_that_is_still_going(db):
+    """Deleting the rows a worker is still writing to would leave it inserting
+    children of a parent that has gone."""
+    going = _run(db, status=m.Status.RUNNING.value, domain="busy.example")
+
+    out = reset_runs(db)
+
+    assert going in out.refused
+    assert _counts(db)["runs"] == 1
+
+
+def test_the_reset_endpoint_reports_the_totals_it_leaves_behind(db):
+    run_id = _run(db)
+    with TestClient(create_app(db)) as client:
+        body = client.post("/api/totals/reset").json()
+        assert client.get("/api/runs").json() == []
+    assert body["deleted"] == [run_id]
+    assert body["totals"]["runs"] == 0
+    assert body["totals"]["findings"] == 0
+    assert body["totals"]["spend_usd"] == 0

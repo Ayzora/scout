@@ -75,6 +75,18 @@ a:hover { color: var(--accent); }
 /* The path on its own meant nothing to anyone who had not built this. */
 .colophon-label { color: var(--ink-soft); }
 #colophon-db { color: var(--ink); }
+/* Pushed to the end of the footer so the source link and the reset sit together,
+   away from the path, and wrap under it rather than beside it on a narrow screen. */
+.colophon-aside {
+  margin-inline-start: auto;
+  display: flex;
+  gap: 1.2rem;
+  flex-wrap: wrap;
+}
+.colophon-aside a { color: var(--ink-faint); }
+.colophon-aside a:hover { color: var(--ink); }
+.colophon-confirm { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: baseline; }
+.colophon-confirm .alert { color: var(--alert); }
 
 
 .masthead {

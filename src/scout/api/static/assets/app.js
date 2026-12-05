@@ -98,6 +98,45 @@ function sourceList(urls, pageUrls) {
 let announceHealth;
 const firstHealth = new Promise((resolve) => { announceHealth = resolve; });
 
+/* Resetting asks in the footer rather than in a browser dialog, like deleting from
+   the archive does, and it says what will go before it goes. The counters are real
+   row counts, so there is no counter to zero on its own: clearing them means
+   deleting the runs, and the question has to say so. */
+function paintReset(totals) {
+  const slot = $('#colophon-reset');
+  if (!slot) return;
+  if (!totals.runs) { slot.innerHTML = ''; return; }
+
+  slot.innerHTML = `<button type="button" class="link-button"
+    id="reset-totals">Reset</button>`;
+  $('#reset-totals').addEventListener('click', () => {
+    const runs = `${totals.runs} run${totals.runs === 1 ? '' : 's'}`;
+    slot.innerHTML = `
+      <span class="colophon-confirm">
+        <span>Delete ${runs} and the ${totals.findings} findings under
+          ${totals.runs === 1 ? 'it' : 'them'}? This cannot be undone.</span>
+        <button type="button" class="link-button alert" id="reset-yes">Yes,
+          delete everything</button>
+        <button type="button" class="link-button" id="reset-no">Keep it</button>
+      </span>`;
+    $('#reset-no').addEventListener('click', () => paintReset(totals));
+    $('#reset-yes').addEventListener('click', async () => {
+      $('#reset-yes').disabled = true;
+      try {
+        await api('/api/totals/reset', { method: 'POST' });
+      } catch (err) {
+        slot.innerHTML = `<span class="colophon-confirm"><span class="alert">${
+          esc(err.message)}</span></span>`;
+        return;
+      }
+      await paintMasthead();
+      // The archive and the run list are both now empty, so whatever is open is
+      // showing rows that have gone.
+      route();
+    });
+  });
+}
+
 async function paintMasthead() {
   try {
     const [health, totals] = await Promise.all([
@@ -109,6 +148,7 @@ async function paintMasthead() {
         ${esc(health.depth)}</button><br>` +
       `${totals.runs} runs · ${totals.findings} findings · ${money(totals.spend_usd)} spent`;
     $('#colophon-db').textContent = health.database;
+    paintReset(totals);
     document.body.dataset.key = health.api_key ? 'yes' : 'no';
     $('#open-settings').addEventListener('click', openSettings);
     announceHealth(health);
@@ -482,11 +522,10 @@ function activityPanel(run) {
    thing about Scout is not that it is slow, it is that a Chrome window appears
    mid-run and nothing on screen claims it. */
 const browserNote = (live) => `
-  <p class="note browser-note">Most pages Scout can read straight away. A few only
-  work in a real browser, so it opens one <strong>out of sight</strong>. Nothing
-  appears on your screen. ${live
+  <p class="note browser-note">When a page needs one, Scout uses a headless browser on
+  your computer. ${live
     ? 'The line above shows which page it is on.'
-    : 'While a run is going, the run page shows which page it is on.'}</p>`;
+    : 'Nothing opens on your screen.'}</p>`;
 
 /* "Scout is using a browser — click to watch".
 
@@ -1072,11 +1111,9 @@ async function paintConnections() {
         </div>
       </div>`;
   }).join('')}
-    <p class="hint">A sign-in window opens on this machine and you sign in yourself.
-    Scout never sees your password. Sessions last ${state.ttl_days} days, and a run
-    reads at most ${state.max_pages_per_run} pages on a connected site. Pages that
-    needed a sign-in cannot be reopened by anyone you send the results to, so
-    <code>verify</code> reports them as unreachable.</p>
+    <p class="hint">You sign in yourself, in a window on this machine. Scout never
+    gets your password or your account, only the browser cookie, kept on your computer
+    and readable only by you. It expires after ${state.ttl_days} days.</p>
   </div>`;
 
   slot.querySelectorAll('button[data-act]').forEach((button) => {
@@ -1122,9 +1159,8 @@ function newRunView() {
   const noKey = document.body.dataset.key !== 'yes';
   view.innerHTML = `
     <div class="page-head"><h1>New run</h1></div>
-    <p class="lede">Scout looks into each company and writes down what it finds, with
-    a link to the page behind every answer. It scores each one against what you are
-    looking for. About two minutes and four cents a company, so you can start a long
+    <p class="lede">Scout researches each company and links every answer to the page
+    it came from. About two minutes and four cents a company, so you can start a long
     list and walk away.</p>
     ${browserNote(false)}
     <div id="key-notice">${document.body.dataset.key === 'no' ? KEY_NOTICE : ''}</div>
@@ -1132,7 +1168,7 @@ function newRunView() {
     <form class="form" id="run-form">
       <div class="field">
         <label for="domains">Domains</label>
-        <textarea id="domains" rows="4" placeholder="northgate.example&#10;lockhurst-tooling.example"></textarea>
+        <textarea id="domains" rows="4" placeholder="example.com&#10;example.org"></textarea>
         <div class="hint">One per line. Just the domain.</div>
       </div>
       <div class="field">
@@ -1149,30 +1185,15 @@ function newRunView() {
         <div class="hint">
           Your ideal customer, as a list of what matters to you. Each company is
           scored out of 100 against it, and told which of these it matched and missed.
+          Leave it empty to get a description of each company instead of a score.
           <button type="button" class="link-button" id="icp-example">Fill in an
           example</button>
-          <details>
-            <summary>How to write it</summary>
-            One line per thing you care about, inside a pair of curly brackets:
-            <code>{</code> to open and <code>}</code> to close. Each line is a short
-            label, then a colon, then what you want, both in double quotes, with a
-            comma after every line except the last:
-            <pre>{
-  "sector": "UK construction supply",
-  "size": "10 or more staff"
-}</pre>
-            The labels are yours to choose; "sector", "size", "location" and
-            "buying_signal" are a sensible start. This format is called JSON, and the
-            only three rules are the brackets, the quotes and the commas. If you get one
-            wrong the form will say so before anything is spent.
-          </details>
-          Leave it empty to get a description of each company instead of a score.
         </div>
       </div>
       <div class="field">
         <label for="fields">What to collect</label>
-        <input type="text" id="fields"
-          placeholder="names, emails, phone numbers, who owns it">
+        <textarea id="fields" rows="2"
+          placeholder="names, emails, phone numbers, who owns it"></textarea>
         <p class="hint">Left empty you get the profile and how to reach them.
           Otherwise give field names (<code>contact_email, contact_phone,
           ownership</code>) or plain English, which is added to the objectives.</p>

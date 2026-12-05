@@ -108,6 +108,7 @@ class Deletion:
     people: int = 0
     steps: int = 0
     screenshot_dirs: int = 0
+    companies: int = 0
 
     def as_dict(self) -> dict:
         return {
@@ -119,7 +120,38 @@ class Deletion:
             "people": self.people,
             "steps": self.steps,
             "screenshot_dirs": self.screenshot_dirs,
+            "companies": self.companies,
         }
+
+
+def reset_runs(settings: Settings) -> Deletion:
+    """Delete every run, so the totals start again from nothing.
+
+    For clearing out trial runs: the counters on the dashboard are the real row counts,
+    so there is nothing to zero on its own, and a counter that disagreed with the
+    archive underneath it would be worse than no button at all.
+
+    Unarchived runs are included, because selecting all of them by hand to archive
+    first is the thing this exists to avoid. The archive requirement is replaced by
+    the interface asking once and saying what will go. A run still going is refused
+    by ``delete_runs``, as it is everywhere else.
+
+    Companies outlive the runs that found them, keyed by domain and reused by later
+    ones, so cascading from runs alone would leave the identities behind and the
+    company count standing after a reset that claimed to clear everything.
+    """
+    with session_scope(settings) as s:
+        run_ids = list(s.scalars(select(m.Run.id)).all())
+
+    out = delete_runs(settings, run_ids, only_archived=False)
+
+    with session_scope(settings) as s:
+        for company in s.scalars(select(m.Company)).all():
+            if not company.company_runs:
+                s.delete(company)
+                out.companies += 1
+
+    return out
 
 
 def delete_runs(

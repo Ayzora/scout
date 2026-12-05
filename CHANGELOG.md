@@ -2,6 +2,21 @@
 
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- The footer links to the source, and carries a Reset that clears the counters in the
+  masthead. Those counters are real row counts, so there is nothing to zero on its
+  own: a reset deletes the runs, and the footer says so and asks before it does.
+  Unlike deleting from the archive it takes unarchived runs too, because selecting
+  every run by hand is the chore it exists to remove, and it takes the companies with
+  it, which a per-run delete deliberately leaves behind for later runs to point at. A
+  run still going is refused, as everywhere else.
+- Less text on the New run page. The browser note is one line, the ideal customer
+  field shows its format with the example button rather than explaining brackets and
+  commas in a paragraph, and the sign-in note says what Scout does and does not get
+  hold of instead of listing the limits. What to collect is a text area, because
+  people were writing sentences into a one-line box.
+
 ## 0.4.0 - 2026-12-04
 
 Sites Scout can be signed in to, and a quieter interface.

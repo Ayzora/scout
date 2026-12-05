@@ -407,14 +407,13 @@ def test_the_browser_is_explained_and_does_not_take_the_screen(page):
     """The confusing part was never the waiting, it was an unexplained browser.
 
     This used to promise that a window appearing was Scout. The window does not
-    appear any more -- it reads offscreen, and the run page shows what it is reading
-    -- so the note has to make the weaker and more useful promise instead: nothing
-    will take your focus, and you can look if you want to.
+    appear any more, so the note says what it uses and, on a live run, points at the
+    line that shows which page it is on.
     """
     _visit(page, f"/runs/{page.live_id}")
     note = page.locator(".browser-note").inner_text()
-    assert "out of sight" in note
-    assert "Nothing appears on your screen" in note
+    assert "headless browser" in note
+    assert "which page it is on" in note
 
 
 def test_the_live_panel_marks_the_browser_step_differently(page):
@@ -446,7 +445,9 @@ def test_the_trace_reads_as_sentences_rather_than_tool_names(page):
 
 def test_the_new_run_form_warns_about_the_browser_before_you_start(page):
     _visit(page, "/new")
-    assert "out of sight" in page.locator(".browser-note").inner_text()
+    note = page.locator(".browser-note").inner_text()
+    assert "headless browser" in note
+    assert "Nothing opens on your screen" in note
 
 
 # --------------------------------------------------------------- the archive
@@ -495,10 +496,37 @@ def test_the_footer_says_what_the_database_path_is(page):
     assert "scout.db" in footer
 
 
-def test_the_ideal_customer_field_explains_the_format_in_plain_words(page):
+def test_the_footer_links_to_the_source(page):
+    """Open source is the main thing Scout has over the hosted tools, and a reader
+    who cannot find the code has to take that on trust."""
+    _visit(page, "/")
+    link = page.locator('.colophon-aside a[href*="github.com"]')
+    assert link.count() == 1
+    assert "github.com/Ayzora/scout" in link.get_attribute("href")
+
+
+def test_resetting_the_totals_asks_first_and_says_what_goes(page):
+    """The counters are real row counts, so clearing them means deleting the runs.
+    The question has to say that before it is answered, in the place it was asked."""
+    _visit(page, "/")
+    page.locator("#reset-totals").click()
+    asked = page.inner_text("#colophon-reset")
+    assert "cannot be undone" in asked
+    assert "findings" in asked
+
+    page.locator("#reset-no").click()
+    assert page.locator("#reset-totals").count() == 1
+    assert "runs" in page.inner_text("#masthead-meta")
+
+
+def test_the_ideal_customer_field_shows_the_format_rather_than_describing_it(page):
+    """The format used to be explained in a paragraph about brackets and commas,
+    which is longer than the thing it explains. The example button fills in a valid
+    one, so the hint only has to say what the field is for and what empty means."""
     _visit(page, "/new")
     text = page.inner_text("#view")
-    assert "curly brackets" in text or "How to write it" in text
+    assert "scored out of 100" in text
+    assert "Leave it empty to get a description" in text
     page.locator("#icp-example").click()
     page.wait_for_timeout(200)
     import json
@@ -635,7 +663,7 @@ def test_what_to_collect_is_free_text_and_empty_by_default(page):
     _visit(page, "/new")
     box = page.locator("#fields")
     assert box.count() == 1
-    assert box.get_attribute("type") == "text"
+    assert box.evaluate("el => el.tagName") == "TEXTAREA"
     assert box.input_value() == ""
 
 

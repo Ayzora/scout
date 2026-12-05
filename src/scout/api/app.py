@@ -531,6 +531,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             delete_runs(settings, request.run_ids).as_dict(), "deleted"
         )
 
+    @app.post("/api/totals/reset")
+    def reset_totals_endpoint() -> dict:
+        """Delete every run, so the dashboard's counters start from nothing.
+
+        Refused while a run is going, rather than deleting around it: the counters are
+        the point of the button, and they would be wrong again by the time the page
+        reloaded.
+        """
+        from scout.db.runs import reset_runs
+
+        if _is_running(app):
+            raise HTTPException(
+                status_code=409, detail="a run is in progress; stop it first"
+            )
+        out = reset_runs(settings).as_dict()
+        out["totals"] = queries.totals(settings)
+        return out
+
     @app.post("/api/runs")
     def start_run(request: RunRequest) -> dict:
         """Start a research run in the background. Costs money, so it checks first."""
