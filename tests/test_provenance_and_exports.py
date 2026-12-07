@@ -417,12 +417,8 @@ def test_asking_for_the_same_download_twice_works_twice(api_client):
     """It was built into a temporary directory and deleted once the response was
     sent, so a browser that asks again -- which Chrome does -- got nothing.
 
-    The second file has to hold the same workbook, not the same bytes. An xlsx is a
-    zip, every entry carries a timestamp, and zip timestamps are kept to the nearest
-    two seconds: two builds either side of that boundary differ byte for byte while
-    saying exactly the same thing. On Linux and macOS both landed inside one window
-    and the stricter test passed for a year; on the slower Windows runner they did
-    not, which is a fact about the clock rather than about the export.
+    Same workbook, not same bytes: zip entries carry a timestamp rounded to two
+    seconds, so two builds either side of that boundary differ while agreeing.
     """
     first = api_client.get(f"/api/runs/{api_client.run_id}/export.xlsx")
     second = api_client.get(f"/api/runs/{api_client.run_id}/export.xlsx")

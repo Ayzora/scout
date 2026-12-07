@@ -56,7 +56,10 @@ def test_a_saved_session_is_live_and_dated(settings):
     # Thirty days, because an operator who signed in last quarter has not consented
     # to their account being used today.
     assert state["days_left"] == conn.SESSION_TTL_DAYS
-    assert (expires - datetime.now(UTC)).days == conn.SESSION_TTL_DAYS - 1
+    # A window, not a day count: timedelta.days truncates and the clock may not move.
+    remaining = expires - datetime.now(UTC)
+    assert timedelta(days=conn.SESSION_TTL_DAYS - 1) < remaining
+    assert remaining <= timedelta(days=conn.SESSION_TTL_DAYS)
     assert conn.load(settings, "linkedin") == STATE
 
 
