@@ -415,3 +415,98 @@ def test_two_unrelated_japanese_addresses_are_not_a_refinement():
 def test_the_english_refinement_rule_is_untouched():
     assert is_refinement("London HQ", "London, UK (near Liverpool Street station)")
     assert not is_refinement("140 employees", "4,000 employees")
+
+
+# ------------------------------------------- the same fact written two ways
+
+def test_an_aside_does_not_stop_two_sources_agreeing():
+    """Agents write the answer and then why, in one string.
+
+    Both of these say 1945. As written they differ, and because each aside carries
+    numbers of its own the digit rule held them apart, so a date two independent
+    sources confirmed was filed as two single-sourced claims. One real run had the
+    register and the company's own site behind three separate fields and reported
+    nothing corroborated at all.
+    """
+    rows = [
+        {"field": "founded", "kind": "fact",
+         "value": "1945 (incorporated 7 June 1945 per Companies House)",
+         "source_url": "https://find-and-update.company-information.service.gov.uk/x"},
+        {"field": "founded", "kind": "fact",
+         "value": "1945 (site says manufacturing since 1945; 80th anniversary 2025)",
+         "source_url": "https://example.co/about"},
+    ]
+    merged = merge_findings(rows, company_domain="example.co")
+
+    assert merged.stats()["claims"] == 1
+    assert merged.stats()["corroborated"] == 1
+
+
+def test_a_year_and_its_full_date_are_one_fact_not_two():
+    """A field that can hold one answer cannot hold two of them.
+
+    This was already understood well enough not to report it as a conflict, but the
+    claims stayed apart, so each kept one source and neither ever corroborated.
+    """
+    rows = [
+        {"field": "founded", "kind": "fact", "value": "1945",
+         "source_url": "https://find-and-update.company-information.service.gov.uk/x"},
+        {"field": "founded", "kind": "fact",
+         "value": "Registered 7 June 1945 (about page: 'our story began 7th June 1945')",
+         "source_url": "https://example.co/about"},
+    ]
+    merged = merge_findings(rows, company_domain="example.co")
+
+    assert merged.stats()["corroborated"] == 1
+    assert merged.conflicts == []
+    # The fuller statement is kept: a date beats a bare year.
+    assert "7 June" in str(merged.claims[0].value)
+
+
+def test_a_narrower_product_is_still_its_own_product():
+    """Merging refinements is for fields with one true answer only.
+
+    These two differ in their numbers, so they are not taken as the same value, and
+    one does sit inside the other, so on a single-valued field they would now merge.
+    On a list field that would quietly delete an entry: the company sells both.
+    """
+    rows = [
+        {"field": "products_services", "kind": "fact", "value": "Model 200 winch",
+         "source_url": "https://example.co/a"},
+        {"field": "products_services", "kind": "fact",
+         "value": "Model 200 winch and Model 400 winch",
+         "source_url": "https://example.co/b"},
+    ]
+    merged = merge_findings(rows, company_domain="example.co")
+
+    assert merged.stats()["claims"] == 2
+
+    # The same pair on a field that can only have one answer does merge.
+    single = [dict(r, field="registration_number") for r in rows]
+    assert merge_findings(single, company_domain="example.co").stats()["claims"] == 1
+
+
+def test_two_different_answers_are_still_two_answers():
+    """Stripping asides must not become a second chance to agree."""
+    rows = [
+        {"field": "headquarters_location", "kind": "fact", "value": "Coventry",
+         "source_url": "https://example.co/a"},
+        {"field": "headquarters_location", "kind": "fact", "value": "Manchester",
+         "source_url": "https://other.example/b"},
+    ]
+    merged = merge_findings(rows, company_domain="example.co")
+
+    assert merged.stats()["claims"] == 2
+    assert len(merged.conflicts) == 1
+
+
+def test_a_headcount_that_differs_is_not_an_aside_away_from_agreeing():
+    rows = [
+        {"field": "employee_count", "kind": "fact", "value": "29 staff (team page)",
+         "source_url": "https://example.co/a"},
+        {"field": "employee_count", "kind": "fact", "value": "290 staff (team page)",
+         "source_url": "https://other.example/b"},
+    ]
+    merged = merge_findings(rows, company_domain="example.co")
+
+    assert merged.stats()["claims"] == 2

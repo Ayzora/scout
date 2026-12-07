@@ -46,12 +46,35 @@ class BranchOutcome:
     followups: list[dict] = field(default_factory=list)
 
 
+# A signed-in site is a stop the other branches do not have, and the branch paces
+# itself against the figure it is given. Told the standard budget, it spent it on the
+# register and the contact page and then wrote "LinkedIn was not opened this run
+# (budget exhausted)" in its own summary: it meant to go and had no room left. So the
+# branch that carries the extra stop is given room for it.
+SIGNED_IN_BUDGET_BONUS = 20_000
+
+
+def _branch_budget(settings: Settings, area: "BranchName") -> int:
+    base = settings.task_budget_tokens
+    if area is BranchName.PEOPLE and _signed_in_labels(settings):
+        return base + SIGNED_IN_BUDGET_BONUS
+    return base
+
+
 def _people_signed_in_step(labels: list[str]) -> str:
     """The one instruction that makes a connected account worth having.
 
     Granting permission in the system prompt did not change what a run did: the brief
     above is an ordered list of places to look, and a site that is not on the list
     does not get visited however allowed it is. So the step is written into the list.
+
+    It is written as an instruction rather than a condition, which it was at first.
+    "When you have a name with no way to reach it" reads as already satisfied the
+    moment a switchboard and a sales mailbox turn up, and that is what happened: a
+    branch recorded five directors from the register, found a general phone number
+    and a shared inbox on the contact page, and finished without ever opening the
+    connected site. A switchboard is a route to the company, not to Susan Brook, so
+    the step now says that, and says to go regardless.
     """
     joined = labels[0] if len(labels) == 1 else (
         ", ".join(labels[:-1]) + " and " + labels[-1]
@@ -59,8 +82,10 @@ def _people_signed_in_step(labels: list[str]) -> str:
     return (
         f"## Also do this, because the operator is signed in to {joined}\n"
         "A company register names directors and nobody else, and most small companies "
-        "publish no route to any of them. When you have a name with no way to reach "
-        f"it, go to {joined} and look, rather than stopping at the blank:\n"
+        f"publish no route to any of them. Go to {joined} on every run, before you "
+        "finish, even when the register gave you names and the contact page gave you "
+        "a number. A switchboard and a shared inbox are routes to the company, not to "
+        "any of the people you just recorded, so finding them does not settle this:\n"
         f"1. Open the company's own page on {joined} and read the list of people who "
         "give this company as their employer. That page names the staff no register "
         "lists.\n"
@@ -423,7 +448,6 @@ def run_branches(
     from scout.agent.pricing import estimate_cost_usd
 
     profile = settings.depth_profile
-    per_branch = settings.task_budget_tokens
     ceiling = settings.run_budget_tokens
 
     outcomes: list[BranchOutcome] = []
@@ -466,7 +490,9 @@ def run_branches(
             requested_fields=requested_fields,
             icp=icp,
             # Never let one branch spend what the whole run has left.
-            budget_tokens=max(20_000, min(per_branch, ceiling - spent)),
+            budget_tokens=max(
+                20_000, min(_branch_budget(settings, branch.name), ceiling - spent)
+            ),
             on_step=on_step,
             dossier=dossier,
             # The first branch has to find the company; the ones after it have been

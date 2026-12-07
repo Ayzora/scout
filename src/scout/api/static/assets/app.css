@@ -938,3 +938,60 @@ button.quiet:hover { color: var(--accent); border-color: var(--accent); backgrou
 .connect-act { flex: 0 0 auto; }
 .connect-on { font: 0.72rem/1.5 var(--mono); color: var(--ok); }
 .connect-off { font: 0.72rem/1.5 var(--mono); color: var(--ink-faint); }
+
+
+/* The little "i" beside a stat, and what it says.
+
+   Written out rather than left to the browser's `title`, which waits about a second,
+   does nothing on a click and cannot be styled. The dot is a button so it is reachable
+   by keyboard; `button.hint-dot` rather than `.hint-dot` because the general button
+   rule is a class and an element too, and its hover filled this one in solid. */
+.hint { position: relative; display: inline-block; vertical-align: text-top; }
+
+button.hint-dot {
+  all: unset;
+  cursor: help;
+  margin-inline-start: 0.4rem;
+  display: inline-grid;
+  place-items: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 1px solid var(--rule-firm);
+  border-radius: 50%;
+  font: 600 0.64rem/1 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-faint);
+  background: none;
+}
+button.hint-dot:hover,
+button.hint-dot:focus-visible {
+  background: none;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hint-bubble {
+  position: absolute;
+  bottom: calc(100% + 0.55rem);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  max-width: min(22rem, 70vw);
+  padding: 0.6rem 0.75rem;
+  background: var(--ink);
+  color: var(--paper);
+  /* The stat labels are uppercased and letter-spaced; a sentence must not be. */
+  font: 0.72rem/1.5 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+.hint:hover .hint-bubble,
+.hint:focus-within .hint-bubble { opacity: 1; visibility: visible; }

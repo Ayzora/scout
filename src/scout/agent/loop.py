@@ -29,7 +29,7 @@ from scout.agent.merge import merge_findings
 from scout.agent.plan import plan_research
 from scout.agent.prompts import DEFAULT_FIELDS
 from scout.agent.pricing import estimate_cost_usd
-from scout.agent.recorder import Recorder
+from scout.agent.recorder import Recorder, seed_website
 from scout.agent.schemas import SynthesisResult
 from scout.agent.synthesize import synthesize
 from scout.browser.session import BrowserSession
@@ -403,6 +403,10 @@ def research_company(
         # counted over the whole company, so it can only happen once the branches
         # have finished: two branches citing different sources for one fact is
         # exactly the case that matters.
+        # Before the findings are read, so the seeded website is merged, counted and
+        # given to synthesis like any other fact.
+        seed_website(settings, company_run_id, domain)
+
         recorded = read_findings(settings, company_run_id)
         result.merge = merge_findings(recorded, company_domain=domain)
         result.stats = company_stats(settings, company_run_id, result.merge)

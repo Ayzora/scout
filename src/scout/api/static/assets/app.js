@@ -523,9 +523,9 @@ function activityPanel(run) {
    mid-run and nothing on screen claims it. */
 const browserNote = (live) => `
   <p class="note browser-note">When a page needs one, Scout uses a headless browser on
-  your computer. ${live
-    ? 'The line above shows which page it is on.'
-    : 'Nothing opens on your screen.'}</p>`;
+  your computer.${live
+    ? ' The line above shows which page it is on.'
+    : ''}</p>`;
 
 /* "Scout is using a browser — click to watch".
 
@@ -669,9 +669,8 @@ async function companyView(id) {
           : '<p class="empty">No summary was written for this company.</p>'}
       </div>
       <dl class="stats">
-        <div><dt>Core coverage</dt><dd>${pct(c.coverage)}</dd></div>
-        <div><dt>Corroborated</dt>
-          <dd>${c.assessment.corroborated}<small> of ${c.assessment.claims}</small></dd></div>
+        <div><dt>Core coverage${hint(COVERAGE_HINT)}</dt>
+          <dd>${pct(c.coverage)}</dd></div>
         <div><dt>People</dt><dd>${c.people.length}</dd></div>
         <div><dt>Time</dt><dd>${secs(c.duration_s)}</dd></div>
         <div><dt>Cost</dt><dd>${money(c.cost_usd)}</dd></div>
@@ -833,6 +832,24 @@ const TIER_NOTE = {
 const UNREAD_FLAG =
   '<span class="flag flag-unread" title="Not opened during the run. The claim came ' +
   'from a search result, and the page may not load.">page not opened</span>';
+
+/* Corroboration is still counted, still badges the rows it applies to, and is still
+   what finds conflicts. It is not a headline number: it measures how many facts are
+   published in two places, which for a small private company is almost none, and it
+   was read as a score out of everything. A real run showed 2 of 46 while every one
+   of the other 44 had a page behind it. */
+const COVERAGE_HINT = "How much of the basic company profile got filled in.";
+
+/* A written bubble rather than the browser's own tooltip. A `title` waits about a
+   second, shows nothing at all when the dot is clicked, and cannot be styled, so on
+   the dark dossier it read as a blank blob. This shows on hover and on keyboard
+   focus, and the text is in the page where a screen reader can reach it. */
+const hint = (text) => `
+  <span class="hint">
+    <button type="button" class="hint-dot" aria-label="What core coverage means"
+      aria-expanded="false">i</button>
+    <span class="hint-bubble" role="tooltip">${esc(text)}</span>
+  </span>`;
 
 function tierFlag(tier, { corroborated, unread } = {}) {
   if (unread) return UNREAD_FLAG;
@@ -1111,9 +1128,6 @@ async function paintConnections() {
         </div>
       </div>`;
   }).join('')}
-    <p class="hint">You sign in yourself, in a window on this machine. Scout never
-    gets your password or your account, only the browser cookie, kept on your computer
-    and readable only by you. It expires after ${state.ttl_days} days.</p>
   </div>`;
 
   slot.querySelectorAll('button[data-act]').forEach((button) => {
@@ -1159,9 +1173,8 @@ function newRunView() {
   const noKey = document.body.dataset.key !== 'yes';
   view.innerHTML = `
     <div class="page-head"><h1>New run</h1></div>
-    <p class="lede">Scout researches each company and links every answer to the page
-    it came from. About two minutes and four cents a company, so you can start a long
-    list and walk away.</p>
+    <p class="lede">Scout researches each company and links every answer to its
+    source. About two minutes and four cents each.</p>
     ${browserNote(false)}
     <div id="key-notice">${document.body.dataset.key === 'no' ? KEY_NOTICE : ''}</div>
     <div id="connections"></div>
@@ -1169,7 +1182,6 @@ function newRunView() {
       <div class="field">
         <label for="domains">Domains</label>
         <textarea id="domains" rows="4" placeholder="example.com&#10;example.org"></textarea>
-        <div class="hint">One per line. Just the domain.</div>
       </div>
       <div class="field">
         <label for="objectives">What do you want to know?</label>

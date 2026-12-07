@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 
 from sqlalchemy import func
 
+from scout.profile import canonical_field
 from scout.agent.sources import (
     READ_OPENED,
     READ_SAME_HOST,
@@ -594,3 +595,83 @@ class Recorder:
                 ),
                 "steps": self._seq,
             }
+
+
+def seed_website(settings: Settings, company_run_id: int, domain: str) -> int | None:
+    """Fill in ``website`` from the domain the run was given.
+
+    Every other finding comes from an agent reading a page. This one cannot: the rule
+    is that a value carries a quote from the page supporting it, and no page anywhere
+    says "our website is example.com". The homepage does not state its own address and
+    the register does not publish it, so an agent obeying the quote rule has nothing to
+    write, and the column came back empty on almost every company while the answer sat
+    in the run's own input the whole time.
+
+    So the system fills it, and is open about having done so. The evidence is the first
+    page this run actually opened on that host, which is real proof the site resolves
+    and belongs to the company, and the quote is left empty rather than invented.
+    Nothing is recorded if no page on the domain was ever opened, because then the site
+    is exactly what has not been established.
+
+    Does nothing if an agent already answered: a redirect to the company's real site is
+    a better answer than the domain that was typed, and should win.
+    """
+    with session_scope(settings) as s:
+        host = (domain or "").strip().lower().removeprefix("www.")
+        if not host:
+            return None
+
+        for row in s.query(m.Finding).filter(
+            m.Finding.company_run_id == company_run_id,
+            m.Finding.kind == m.FindingKind.FACT.value,
+        ):
+            if canonical_field(row.field) == "website" and row.value is not None:
+                return None
+
+        opened = (
+            s.query(m.Evidence)
+            .join(m.Finding, m.Evidence.finding_id == m.Finding.id)
+            .filter(
+                m.Finding.company_run_id == company_run_id,
+                m.Evidence.read_state == READ_OPENED,
+            )
+            .order_by(m.Evidence.id)
+        )
+        witness = next(
+            (
+                e
+                for e in opened
+                if (urlparse(e.source_url).netloc or "").lower().removeprefix("www.")
+                .split(":")[0] == host
+            ),
+            None,
+        )
+        if witness is None:
+            return None
+
+        finding = m.Finding(
+            company_run_id=company_run_id,
+            field="website",
+            value=f"https://{host}",
+            kind=m.FindingKind.FACT.value,
+            confidence=1.0,
+            reason=(
+                "The domain this run was given, confirmed by Scout opening a page on "
+                "it. Filled in by Scout rather than read off a page."
+            ),
+        )
+        s.add(finding)
+        s.flush()
+        s.add(
+            m.Evidence(
+                finding_id=finding.id,
+                source_url=witness.source_url,
+                source_tier=source_tier(witness.source_url, host),
+                read_state=READ_OPENED,
+                page_title=witness.page_title,
+                # No quote: the page does not state its own address, and inventing
+                # one here would be the exact dishonesty the quote rule prevents.
+                quote=None,
+            )
+        )
+        return finding.id

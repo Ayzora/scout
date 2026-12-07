@@ -38,6 +38,10 @@ SAME_VALUE_OVERLAP = 0.8
 REFINEMENT_OVERLAP = 0.7
 
 
+# A bracketed aside: "1945 (incorporated 7 June 1945 per Companies House)".
+_ASIDE = re.compile(r"\s*\([^()]*\)")
+
+
 def normalise_value(value) -> str:
     """A comparable form of a claim's value.
 
@@ -114,6 +118,35 @@ def _is_refinement_without_words(a, b) -> bool:
     return match.size / len(short) >= REFINEMENT_OVERLAP
 
 
+def core_value(value) -> str:
+    """The answer with the agent's aside taken off.
+
+    Agents write the answer and then why, in one string: "1945 (incorporated 7 June
+    1945 per Companies House)" beside "1945 (site says manufacturing since 1945;
+    celebrated 80th anniversary June 2025)". Both say 1945. As strings they differ,
+    and because the asides carry their own numbers the digit test below holds them
+    apart, so a fact two independent sources confirmed is filed as two single-sourced
+    claims. On one real run three fields each had the register and the company's own
+    site behind them and the dossier reported nothing corroborated at all.
+
+    Only a bracketed aside and anything after a semicolon are removed. Commas are left
+    alone: "Haworth, West Yorkshire" is an answer, not an answer and a remark.
+    """
+    text = str(value if value is not None else "")
+    text = _ASIDE.sub(" ", text)
+    return text.split(";")[0].strip()
+
+
+def _overlaps(wa: set[str], wb: set[str]) -> bool:
+    if not wa or not wb:
+        return wa == wb
+    digits_a = {w for w in wa if any(c.isdigit() for c in w)}
+    digits_b = {w for w in wb if any(c.isdigit() for c in w)}
+    if digits_a != digits_b:
+        return False
+    return len(wa & wb) / min(len(wa), len(wb)) >= SAME_VALUE_OVERLAP
+
+
 def values_agree(a, b) -> bool:
     """Whether two values are the same claim.
 
@@ -121,16 +154,20 @@ def values_agree(a, b) -> bool:
     agree while "Coventry" and "Manchester" do not. Deliberately strict about numbers:
     a value whose digits differ is a different claim however similar the wording, which
     is what keeps "140 people" and "1,400 people" apart.
+
+    Tried twice: once on the values as written, and once on the answers with the
+    asides stripped. The second pass only runs when stripping actually removed
+    something, so two bare values that disagree are not given a second chance to
+    agree, and the digit rule is applied again to whatever is left.
     """
-    wa, wb = set(normalise_value(a).split()), set(normalise_value(b).split())
-    if not wa or not wb:
-        return wa == wb
-    digits_a = {w for w in wa if any(c.isdigit() for c in w)}
-    digits_b = {w for w in wb if any(c.isdigit() for c in w)}
-    if digits_a != digits_b:
+    na, nb = normalise_value(a), normalise_value(b)
+    if _overlaps(set(na.split()), set(nb.split())):
+        return True
+
+    ca, cb = normalise_value(core_value(a)), normalise_value(core_value(b))
+    if (ca, cb) == (na, nb) or not ca or not cb:
         return False
-    overlap = len(wa & wb) / min(len(wa), len(wb))
-    return overlap >= SAME_VALUE_OVERLAP
+    return _overlaps(set(ca.split()), set(cb.split()))
 
 
 @dataclass
@@ -247,9 +284,34 @@ def merge_findings(rows: list[dict], company_domain: str | None = None) -> Merge
     for row in rows:
         fname = row["field"]
         claims = by_field.setdefault(fname, [])
+        single = is_single_valued(fname)
         for claim in claims:
-            if claim.kind == row["kind"] and values_agree(claim.value, row["value"]):
+            if claim.kind != row["kind"]:
+                continue
+            # On a field that can hold only one true answer, a value that merely
+            # restates another more precisely is the same fact: "1945" and "7 June
+            # 1945" are one founding date seen from two sources, not two claims. That
+            # was already understood well enough not to report them as a conflict, but
+            # they stayed separate, so each kept one source and neither corroborated.
+            # Left to list fields, where "compression springs" inside "compression and
+            # tension springs" is a narrower product, not the same one said twice.
+            if values_agree(claim.value, row["value"]) or (
+                single
+                and (
+                    is_refinement(claim.value, row["value"])
+                    # On the answers alone as well: an aside quoting "7th June 1945"
+                    # puts a number in the text that the other value does not have,
+                    # and the digit test reads that as a clash.
+                    or is_refinement(
+                        core_value(claim.value), core_value(row["value"])
+                    )
+                )
+            ):
                 target = claim
+                # Keep the fuller statement: a date beats a year, and the sources
+                # behind both still stand behind it.
+                if len(str(row["value"])) > len(str(claim.value)):
+                    claim.value = row["value"]
                 break
         else:
             target = Claim(field=fname, value=row["value"], kind=row["kind"])

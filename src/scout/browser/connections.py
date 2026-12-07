@@ -68,8 +68,8 @@ CONNECTORS: dict[str, Connector] = {
         signal_cookie="li_at",
         hosts=("linkedin.com",),
         reason=(
-            "Names the people at a company that no register lists and no website "
-            "publishes, and gives each one a profile to reach them through."
+            "Lets Scout look for the LinkedIn profiles of the people at a company. "
+            "It only uses the sign-in cookie and cannot see your own profile."
         ),
     ),
 }

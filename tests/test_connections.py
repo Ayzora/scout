@@ -302,3 +302,44 @@ def test_a_signed_in_run_is_actually_sent_the_limits(settings):
     assert "Sites you are signed in to" in prompt
     assert "LinkedIn" in prompt
     assert f"at most {conn.MAX_PAGES_PER_RUN} pages" in prompt
+
+
+def test_the_linkedin_step_does_not_hang_on_a_condition():
+    """It was conditional once, and the condition was read as already satisfied.
+
+    A branch recorded five directors from the register, found a switchboard and a
+    shared inbox on the contact page, and finished without opening LinkedIn: it had
+    "a way to reach" someone, so the conditional never fired. A number that reaches
+    the company is not a route to a named director, so the step says to go anyway.
+    """
+    from scout.agent.branches import _people_signed_in_step
+
+    step = _people_signed_in_step(["LinkedIn"])
+
+    assert "on every run" in step
+    assert "before you finish" in step
+    # The two things that previously talked it out of going.
+    assert "switchboard" in step
+    assert "does not settle this" in step
+    assert "When you have a name with no way to reach it" not in step
+
+
+def test_the_people_branch_is_given_room_for_the_extra_stop(settings):
+    """Wording alone did not get the branch there; budget did.
+
+    Told the standard budget, the branch spent it on the register and the contact
+    page and then wrote "LinkedIn was not opened this run (budget exhausted)" in its
+    own summary. It meant to go and had no room left, so a signed-in people branch
+    is given room for the stop the other branches do not have.
+    """
+    from scout.agent.branches import SIGNED_IN_BUDGET_BONUS, _branch_budget
+    from scout.agent.plan import BranchName
+
+    base = settings.task_budget_tokens
+    assert _branch_budget(settings, BranchName.PEOPLE) == base
+
+    conn.save(settings, "linkedin", STATE)
+
+    assert _branch_budget(settings, BranchName.PEOPLE) == base + SIGNED_IN_BUDGET_BONUS
+    # Only the branch that carries the extra stop.
+    assert _branch_budget(settings, BranchName.PRODUCTS) == base

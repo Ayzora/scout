@@ -445,9 +445,7 @@ def test_the_trace_reads_as_sentences_rather_than_tool_names(page):
 
 def test_the_new_run_form_warns_about_the_browser_before_you_start(page):
     _visit(page, "/new")
-    note = page.locator(".browser-note").inner_text()
-    assert "headless browser" in note
-    assert "Nothing opens on your screen" in note
+    assert "headless browser" in page.locator(".browser-note").inner_text()
 
 
 # --------------------------------------------------------------- the archive
@@ -494,6 +492,44 @@ def test_the_footer_says_what_the_database_path_is(page):
     footer = page.inner_text(".colophon")
     assert "stored in this one file" in footer
     assert "scout.db" in footer
+
+
+def test_the_headline_stats_explain_coverage_and_drop_corroboration(page):
+    """Corroborated was read as a score out of everything, and it is not one.
+
+    It counts facts published in two places, which for a small private company is
+    almost none: one real run showed 2 of 46 while all 44 others had a page behind
+    them. It still badges the rows it applies to and still finds the conflicts. What
+    is left on the headline needs saying plainly, because "core coverage" does not
+    tell you it means nine named columns.
+    """
+    _, cr_id = page.ids
+    _visit(page, f"/companies/{cr_id}")
+    # The labels are uppercased by the stylesheet, so compare without case.
+    stats = page.inner_text(".stats").lower()
+    assert "core coverage" in stats
+    assert "corroborated" not in stats
+
+    dot = page.locator(".stats .hint-dot")
+    bubble = page.locator(".stats .hint-bubble")
+    assert dot.count() == 1
+
+    # text_content, not inner_text: the bubble starts hidden and inner_text is empty
+    # for anything not rendered.
+    assert "basic company profile" in bubble.text_content()
+
+    # The browser's own tooltip showed nothing on this page, so what matters is that
+    # the written one actually appears, not that the markup is present.
+    assert not bubble.is_visible()
+    dot.hover()
+    page.wait_for_timeout(250)
+    assert bubble.is_visible(), "hovering the dot must show the explanation"
+
+    # And without a mouse.
+    page.reload()
+    page.locator(".stats .hint-dot").focus()
+    page.wait_for_timeout(250)
+    assert page.locator(".stats .hint-bubble").is_visible()
 
 
 def test_the_footer_links_to_the_source(page):

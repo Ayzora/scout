@@ -4,6 +4,53 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
 
 ## Unreleased
 
+- Corroborated is no longer a headline figure, and core coverage says what it counts.
+  Corroboration measures how many facts are published in two places, which for a small
+  private company is almost none: a product range is published by the company and
+  nobody else, a register of directors by the register and nobody else, and neither
+  can ever be confirmed twice. One real run read 2 of 46 while all 44 others had a
+  page behind them, and the number was taken as a score out of everything. It still
+  marks the rows it applies to, and it is still what finds the conflicts. Beside core
+  coverage there is now an "i" that says it means nine named columns and is not a
+  score, because the label alone did not.
+
+- Corroboration counts facts two sources actually confirmed. It was reading zero on
+  runs where the register and the company's own site each stood behind three separate
+  fields. Agents write the answer and then why, in one string, so "1945 (incorporated
+  7 June 1945 per Companies House)" and "1945 (site says manufacturing since 1945;
+  80th anniversary 2025)" are one date written twice. Comparison held them apart,
+  because the test for a real disagreement is that the numbers differ and each aside
+  brought numbers of its own. Values are now compared a second time with the aside
+  stripped, and only when stripping removed something, so two bare values that
+  disagree are not given another chance to agree.
+- A value that restates another more precisely now merges with it, on fields that can
+  hold only one answer. "1945" and "7 June 1945" are one founding date seen from two
+  sources. That was already understood well enough not to report it as a conflict, but
+  the two stayed separate, so each kept one source and neither corroborated. The fuller
+  statement is kept. List fields are left alone: inside "compression and tension
+  springs" sits a narrower product, not the same one said twice.
+
+- `website` is filled in from the domain the run was given, instead of being left to
+  an agent that could never establish it. Every finding must carry a quote from the
+  page behind it, and no page says "our website is example.com", so an agent obeying
+  that rule had nothing to write and the column came back empty while the answer sat
+  in the run's own input. Scout now fills it and says so, with the first page it
+  actually opened on that host as the evidence and no quote invented to go with it.
+  Nothing is recorded when no page on the domain was ever opened, because then the
+  site is precisely what has not been established, and an answer from an agent still
+  wins, because a redirect to the real site beats the domain that was typed.
+- A signed-in people branch is given more room. The connected account was reaching
+  the brief and being skipped anyway, and the branch said why in its own summary:
+  "LinkedIn was not opened this run (budget exhausted)". It meant to go. It had spent
+  its budget on the register and the contact page first, because it paces itself
+  against the figure it is handed and a signed-in site is a stop the other branches
+  do not have. With room for that stop, the same company came back with a managing
+  director and a profile to reach him through, where four runs before it had returned
+  five directors from the register and no route to any of them.
+- The instruction to visit a connected site is no longer conditional. "When you have a
+  name with no way to reach it" was read as already satisfied the moment a switchboard
+  and a shared inbox turned up, although neither reaches any named director.
+
 - The footer links to the source, and carries a Reset that clears the counters in the
   masthead. Those counters are real row counts, so there is nothing to zero on its
   own: a reset deletes the runs, and the footer says so and asks before it does.
@@ -11,11 +58,13 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
   every run by hand is the chore it exists to remove, and it takes the companies with
   it, which a per-run delete deliberately leaves behind for later runs to point at. A
   run still going is refused, as everywhere else.
-- Less text on the New run page. The browser note is one line, the ideal customer
-  field shows its format with the example button rather than explaining brackets and
-  commas in a paragraph, and the sign-in note says what Scout does and does not get
-  hold of instead of listing the limits. What to collect is a text area, because
-  people were writing sentences into a one-line box.
+- Less text on the New run page. The lede is two sentences, the browser note is one
+  line, and the ideal customer field shows its format with the example button instead
+  of explaining brackets and commas in a paragraph. The sign-in paragraph is gone: the
+  LinkedIn row itself now says what connecting is for and that Scout only uses the
+  sign-in cookie and cannot see your own profile, which is the only part anyone was
+  reading it for. What to collect is a text area, because people were writing
+  sentences into a one-line box.
 
 ## 0.4.0 - 2026-12-04
 
