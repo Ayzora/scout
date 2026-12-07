@@ -1206,9 +1206,9 @@ function newRunView() {
         <label for="fields">What to collect</label>
         <textarea id="fields" rows="2"
           placeholder="names, emails, phone numbers, who owns it"></textarea>
-        <p class="hint">Left empty you get the profile and how to reach them.
-          Otherwise give field names (<code>contact_email, contact_phone,
-          ownership</code>) or plain English, which is added to the objectives.</p>
+        <p class="hint">Left empty you get the basic profile. Type
+          <code>contacts</code> for that plus emails, phone numbers, social profiles
+          and ownership, or name the fields you want in plain English.</p>
       </div>
       <div class="field">
         <label for="country">Where is it registered?</label>

@@ -415,12 +415,29 @@ def test_a_download_is_named_after_the_run_not_after_the_url(api_client):
 
 def test_asking_for_the_same_download_twice_works_twice(api_client):
     """It was built into a temporary directory and deleted once the response was
-    sent, so a browser that asks again -- which Chrome does -- got nothing."""
+    sent, so a browser that asks again -- which Chrome does -- got nothing.
+
+    The second file has to hold the same workbook, not the same bytes. An xlsx is a
+    zip, every entry carries a timestamp, and zip timestamps are kept to the nearest
+    two seconds: two builds either side of that boundary differ byte for byte while
+    saying exactly the same thing. On Linux and macOS both landed inside one window
+    and the stricter test passed for a year; on the slower Windows runner they did
+    not, which is a fact about the clock rather than about the export.
+    """
     first = api_client.get(f"/api/runs/{api_client.run_id}/export.xlsx")
     second = api_client.get(f"/api/runs/{api_client.run_id}/export.xlsx")
     assert first.status_code == second.status_code == 200
-    assert first.content == second.content
-    assert len(first.content) > 0
+    assert len(first.content) > 0 and len(second.content) > 0
+
+    from io import BytesIO
+
+    import openpyxl
+
+    books = [openpyxl.load_workbook(BytesIO(r.content)) for r in (first, second)]
+    assert books[0].sheetnames == books[1].sheetnames
+    for sheet in books[0].sheetnames:
+        rows = [list(b[sheet].iter_rows(values_only=True)) for b in books]
+        assert rows[0] == rows[1], f"{sheet} differs between the two downloads"
 
 
 def test_an_unknown_format_says_which_ones_there_are(api_client):
